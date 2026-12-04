@@ -44,6 +44,7 @@ func (m *Module) Name() string {
 func (m *Module) Register(s *mcp.Server) error {
 	m.registerPortInspect(s)
 	m.registerPortKill(s)
+	m.registerEnvInspect(s)
 	m.registerClipboardTool(s)
 	return nil
 }

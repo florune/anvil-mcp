@@ -285,6 +285,15 @@ AI 在 Windows 上浪费最多的环节。即使客户端自带 Read/Edit，编�
 | `doc_extract` 扩展 | — | 支持 `.pptx`；PDF 可按页范围读取；Markdown 标题大纲 |
 | `file_ops` | 见 1.5 | 删除默认移入回收站 |
 
+### 第 5 阶段验收
+- [x] `build_diagnose`：针对 go build/vet/test、tsc（两种格式）、eslint、dotnet/msbuild、rustc/cargo、javac/Maven、pytest、Python traceback、gcc/clang 的真实输出格式各有一个解析测试；另在 Windows 上实际运行 `go vet` 和 `go test`，验证能识别 Windows 特有的 `vet.exe:` 前缀和 `.\main.go` 路径（这两点都是实测时发现并修复的）
+- [x] `env_inspect`：在本机实测，能找到 go 并给出版本号，不存在的工具列入 not_found，代理地址里的密码会被打码，能正确读取 ANSI 代码页
+- [x] `file_ops`：覆盖建目录、复制目录、移入已存在的目录、改名、覆盖保护、禁止把目录复制进自身、禁止删除根目录、禁止越界、永久删除；真实的"移入回收站"测试需显式开启，已手动验证通过
+- [x] `encoding_tool`：在 UTF-8 BOM、GBK、UTF-16 混合的目录中检测正确；转换默认只预览；GBK 转 UTF-8 BOM 逐字节正确；只改换行符；无法无损还原的文件拒绝转换
+- [x] `code_deps`：TS/Vue（相对路径、`index` 文件、`@/` 别名、`require`）、Go（按包）、Python（相对和绝对导入）、C#（按命名空间，标为近似结果）
+- [x] 弱模型实测（agy `gemini-4-carbon-low`，只给任务描述）：用 `build_diagnose` 找出 3 处编译错误，一次 `file_edit` 修好两处后复查通过；用 `env_inspect` 报告 go 和 node 的版本及路径；用 `encoding_tool` 先检测、再把 2 个 GBK 文件转成 UTF-8，原本就是 UTF-8 的文件没有改动；用 `file_ops` 把目录改名。全程没有调用 PowerShell。验收中发现模型第一次没传 cwd 时只看到 go vet 的原始报错，已为 `build_diagnose` 补上"基准目录只是猜测"的提示
+- 实现时的调整：`build_diagnose` 放在 exec 模块里（要执行构建命令），和其他执行类工具一样默认关闭；`env_inspect` 只运行各工具的 `--version`，放在 winops 模块，默认开启
+
 ---
 
 ## 第 6 阶段：发布
@@ -293,6 +302,16 @@ AI 在 Windows 上浪费最多的环节。即使客户端自带 Read/Edit，编�
 - 更新推荐的 Agent 指令片段（`AGENTS.md` / `CLAUDE.md` / `.cursorrules`），与新工具保持一致。
 - `build.ps1` 产出带版本号的 exe 和 SHA256 校验文件；补上 CHANGELOG。
 - 每个客户端（Claude Code、Codex、Cursor、Antigravity）实际接入一遍，确认工具都能被正确列出和调用。
+
+### 第 6 阶段验收
+- [x] README 中英文版：工具表注明每个工具"替代谁"，并标明执行类工具默认关闭（默认暴露 28 个，开启后 34 个）；补充 profile、三种安装方式、实测数据、开发目录结构和 cgo 测试方法
+- [x] 推荐的 Agent 规则片段已覆盖全部工具
+- [x] `build.ps1` 输出带版本号的 exe 和 SHA256；新增 `CHANGELOG.md`（v0.3.0 已发布，第 5 阶段记在 Unreleased 下）
+- [x] 客户端接入（均按 README 中的配置写法）：
+  - Claude Code：`claude mcp list` 显示已连接，本会话一直在使用这些工具
+  - Codex：按 README 的 TOML 写法挂载，模型实际调用了 `anvil_info` 和 `code_outline`，结果正确
+  - Cursor：按 README 的 `mcp.json` 写法，Cursor 终端 Agent 能启动服务并列出全部 34 个工具；让模型调用工具需要先登录 Cursor 账号（`agent login`），这一步需要用户本人操作
+  - Antigravity（agy）：第 1 到第 5 阶段的弱模型验收都通过它完成
 
 ---
 

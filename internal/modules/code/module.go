@@ -40,6 +40,7 @@ func (m *Module) Register(s *mcp.Server) error {
 	m.registerProjectMap(s)
 	m.registerCodeOutline(s)
 	m.registerCodeFindSymbol(s)
+	m.registerCodeDeps(s)
 	return nil
 }
 

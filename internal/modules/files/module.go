@@ -39,6 +39,8 @@ func (m *Module) Register(s *mcp.Server) error {
 	m.registerFileEdit(s)
 	m.registerFileWrite(s)
 	m.registerFileFind(s)
+	m.registerFileOps(s)
+	m.registerEncodingTool(s)
 	return nil
 }
 

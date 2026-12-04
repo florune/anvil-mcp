@@ -23,7 +23,7 @@ var profileTools = map[string][]string{
 		"run_command", "proc_start", "proc_status", "proc_logs", "proc_stop",
 		"struct_query", "struct_patch", "table_inspect", "doc_extract",
 		"git_digest", "git_diff", "git_log", "git_blame", "git_show", "workspace_git_status",
-		"http_request", "port_inspect", "port_kill", "env_inspect", "build_diagnose",
+		"http_request", "port_inspect", "port_kill", "env_inspect", "build_diagnose", "encoding_tool", "code_deps",
 	},
 }
 

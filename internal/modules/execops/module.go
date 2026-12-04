@@ -30,6 +30,7 @@ func (m *Module) Name() string { return "exec" }
 func (m *Module) Register(s *mcp.Server) error {
 	m.registerRunCommand(s)
 	m.registerProcTools(s)
+	m.registerDiagnose(s)
 	return nil
 }
 
