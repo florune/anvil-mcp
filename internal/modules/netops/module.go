@@ -2,6 +2,7 @@ package netops
 
 import (
 	"github.com/florune/anvil-mcp/internal/config"
+	"github.com/florune/anvil-mcp/internal/security"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
@@ -10,13 +11,15 @@ import (
 type Module struct {
 	cfg      config.NetConfig
 	security config.SecurityConfig
+	guard    *security.Guard
 }
 
 // New creates a new network diagnostics module.
-func New(cfg config.NetConfig, sec config.SecurityConfig) *Module {
+func New(cfg config.NetConfig, sec config.SecurityConfig, guard *security.Guard) *Module {
 	return &Module{
 		cfg:      cfg,
 		security: sec,
+		guard:    guard,
 	}
 }
 

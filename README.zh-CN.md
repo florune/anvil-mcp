@@ -18,7 +18,7 @@
 - 用"解析再序列化"的方式改 `package.json` 会把所有 key 重新排序；改 TOML 会丢掉注释。
 - 为了找一个函数签名，整个读进 1500 行的文件。
 
-`anvil-mcp` 用 **25 个确定性工具**替代这些做法。设计目标是**能力较弱的模型也能用对**：每个"找不到"的结果都会说明原因并给出下一步建议，输出有上限，写入不会破坏文件。
+`anvil-mcp` 用 **29 个确定性工具**替代这些做法。设计目标是**能力较弱的模型也能用对**：每个"找不到"的结果都会说明原因并给出下一步建议，输出有上限，写入不会破坏文件。
 
 实测情况：
 
@@ -31,7 +31,7 @@
 
 ---
 
-## 工具（25 个）
+## 工具（29 个）
 
 | 类别 | 工具 | 替代什么 / 做什么 |
 | :--- | :--- | :--- |
@@ -42,18 +42,20 @@
 | **文件** | `file_find` | 替代 `Get-ChildItem -Recurse`。按文件名、glob、`**` 查找；自动跳过 `node_modules`、`.git`、`bin`、`obj` 等目录；支持排序、分页和相似文件名提示。 |
 | **执行** | `run_command` | 替代在 PowerShell 里敲命令。程序 + **参数数组，不经过 shell**；GBK 输出自动解码，去掉颜色码，长输出保留开头和结尾；超时结束整个进程树；标准输入关闭，交互提示不会卡住。 |
 | **执行** | `proc_start` / `proc_status` / `proc_logs` / `proc_stop` | 开发服务器、watch 进程：后台启动，等待端口或日志就绪；按游标或正则读取新输出；停止时连同整个进程树一起结束。 |
-| 代码 | `project_map` | 紧凑目录树、语言统计、依赖清单摘要、入口文件。 |
+| 代码 | `project_map` | 紧凑目录树、语言统计、依赖清单（Go、npm、Cargo、Python、Maven、Gradle、.NET、PHP、CMake）、**项目怎么构建/测试/运行**（scripts、Makefile、CI 步骤），以及应先阅读的 AI 指令文件。 |
 | 代码 | `code_outline` | 类型、函数及其起止行号（Go 用语法树解析；TS/JS/Vue/Python/Rust/Java/C#/C/C++ 目前是启发式识别，tree-sitter 在路线图中）。 |
-| 代码 | `code_find_symbol` | 查找定义和引用（Go 基于语法树，结果精确）。 |
+| 代码 | `code_find_symbol` | 先列定义，再列引用，最后是测试文件；Go 的命中附带所在函数名。 |
 | 结构化 | `struct_query` | 按路径查询 JSON / **JSONC** / YAML / TOML / `.env`；查不到时返回同级可用的 key 和最接近的 key 名。 |
-| 结构化 | `struct_patch` | 修改或删除一个 key，**只改目标位置的字节**：key 顺序、注释、引号、缩进都保持不变。写入前会校验修改结果符合预期。默认 `dry_run: true`。 |
+| 结构化 | `struct_patch` | 在 JSON/JSONC/YAML/TOML/`.env` 中修改、删除或追加，**只改目标位置的字节**：key 顺序、注释、引号、缩进都保持不变；一次可提交多处修改（`ops`，要么全部成功要么都不改）。写入前会校验修改结果符合预期。默认 `dry_run: true`。 |
 | 结构化 | `table_inspect` | `.xlsx` / `.csv` / `.tsv`，支持搜索、选列和分页。 |
 | 结构化 | `doc_extract` | 提取 `.docx` / `.pdf` 文本，列出 `.zip` 内容并预览其中文件。 |
-| 搜索 | `fast_search` | 替代 `Select-String` / `findstr`，并发字面量或正则搜索。 |
+| 搜索 | `fast_search` | 替代 `Select-String` / `findstr`。按文件分组的并发搜索；能搜 GBK/UTF-16 文件；支持多关键词、`**`、排除规则，以及"匹配行/文件名/计数"三种输出；0 结果时说明原因（正则未转义、大小写、glob 过滤）。 |
 | 搜索 | `batch_replace` | 多文件批量替换，输出 diff，默认 `dry_run: true`。 |
 | Git | `git_digest` | 一次调用返回分支、领先/落后、暂存/未暂存/未跟踪文件、改动统计和近期提交。 |
-| Git | `workspace_git_status` | 目录下所有仓库的状态。 |
-| 网络 | `http_request` | 替代 `curl` / `Invoke-WebRequest`，没有引号问题。 |
+| Git | `git_diff` | 未暂存、已暂存或分支间的改动；按文件分配输出预算；标出只有换行符变化的文件，并提示未跟踪文件。 |
+| Git | `git_log` / `git_show` / `git_blame` | 按路径、作者、时间、提交信息过滤的历史；单个提交的详情和改动；按行范围 blame，同一提交的连续行合并。 |
+| Git | `workspace_git_status` | 目录下所有仓库的状态；干净的仓库合并成一行，并能识别"只是换行符变化"。 |
+| 网络 | `http_request` | 替代 `curl` / `Invoke-WebRequest`，没有引号问题；`save_to` 可下载到文件。默认只能访问本机和内网地址，其他主机需加入 `net.allow_hosts`。 |
 | Windows | `port_inspect` | 查端口被哪个进程占用（PID、进程名、命令行），只读。 |
 | Windows | `port_kill` | 释放被占用的端口：结束监听进程及其子进程，不会动系统进程和本服务自身。 |
 | Windows | `clipboard_tool` | 读取剪贴板文本，或把剪贴板图片保存为文件。 |

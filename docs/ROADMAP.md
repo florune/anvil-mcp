@@ -220,9 +220,14 @@ AI 在 Windows 上浪费最多的环节。即使客户端自带 Read/Edit，编�
 - 本轮没有实际调用测试。先补充真实文件的回归用例：合并单元格的 xlsx、GBK 编码的 CSV、扫描版 PDF（无文本层时提示"需要 OCR"而不是返回空）。
 
 ### 第 3 阶段验收
-- [ ] 上面每个表格的"现状"一列都写成回归测试，并全部通过
-- [ ] 改带注释的 `tsconfig.json`，注释保留，diff 只有 1 行
-- [ ] 弱模型在 key 拼错、正则写错之后，下一次调用就能自我纠正
+- [x] 上面每个表格的"现状"一列都写成回归测试，并全部通过（`fast_search`、`code_find_symbol`、Git 工具、`project_map`、`http_request`、`struct_query`/`struct_patch` 各有专项测试）
+- [x] 改带注释的 `tsconfig.json`，注释保留，diff 只有 1 行（第 0 阶段已完成）
+- [x] 弱模型自我纠正：agy `gemini-4-carbon-low` 第一次传了相对路径，报错里的基准目录提示让它在下一次调用就改为绝对路径
+- [x] 弱模型实测（只给任务描述）：用 `git_blame` / `git_log` / `git_show` 查出某行的来源提交；用 `struct_patch` 的 `ops` 一次修改 `package.json` 两处（diff 只有这两处）；修改 `.env`（CRLF 和中文注释保留）；用 `git_diff` 列出改动并提示未跟踪文件。全程没有调用 PowerShell
+- 实现时的调整：
+  - `http_request` 默认返回全部响应头，只去掉 Date、安全策略等噪声头（白名单方式会丢掉调试时最有用的自定义 `X-` 头）；
+  - `fast_search` 的输出改为按文件分组（`files[].hits`），并且会先解码再搜索，GBK/UTF-16 文件也能用中文搜到；
+  - 抽出共享的 `internal/globx`，`fast_search`、`batch_replace`、`file_find` 都支持 `**`。
 
 ---
 

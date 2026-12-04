@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 
@@ -25,6 +26,7 @@ type workspaceGitStatusInput struct {
 	MaxDepth  int    `json:"max_depth,omitempty" jsonschema:"Maximum directory depth to search for repositories (default 2, max 4)"`
 	DirtyOnly bool   `json:"dirty_only,omitempty" jsonschema:"If true, return only repositories with uncommitted changes (default false)"`
 	MaxRepos  int    `json:"max_repos,omitempty" jsonschema:"Maximum repositories to inspect (default from config, max 200)"`
+	Verbose   bool   `json:"verbose,omitempty" jsonschema:"List clean repositories in full too (default: clean repositories are collapsed into one line each in clean)"`
 }
 
 type repoStatusSummary struct {
@@ -39,7 +41,10 @@ type repoStatusSummary struct {
 	ConflictCount  int    `json:"conflict_count,omitempty"`
 	Dirty          bool   `json:"dirty"`
 	HeadSubject    string `json:"head_subject,omitempty"`
-	Error          string `json:"error,omitempty"`
+	// EOLOnly is set when the unstaged changes are only CRLF/LF differences
+	// (typically core.autocrlf or editor settings), not real edits.
+	EOLOnly bool   `json:"eol_only,omitempty"`
+	Error   string `json:"error,omitempty"`
 }
 
 type workspaceGitStatusOutput struct {
@@ -49,6 +54,9 @@ type workspaceGitStatusOutput struct {
 	ReturnedRepos int                 `json:"returned_repos"`
 	Truncated     bool                `json:"truncated"`
 	Repos         []repoStatusSummary `json:"repos"`
+	// Clean lists clean repositories as "rel_path [branch]" in compact mode.
+	Clean []string `json:"clean,omitempty"`
+	Hints []string `json:"hints,omitempty"`
 }
 
 var skipScanDirs = map[string]struct{}{
@@ -231,7 +239,21 @@ func (m *Module) handleWorkspaceGitStatus(ctx context.Context, _ *mcp.CallToolRe
 		DirtyRepos:    dirtyCount,
 		ReturnedRepos: len(filtered),
 		Truncated:     truncated,
-		Repos:         filtered,
+		Repos:         []repoStatusSummary{},
+	}
+	for _, s := range filtered {
+		if !in.Verbose && !s.Dirty && s.Error == "" && s.Ahead == 0 && s.Behind == 0 {
+			label := s.RelPath
+			if s.Branch != "" {
+				label += " [" + s.Branch + "]"
+			}
+			out.Clean = append(out.Clean, label)
+			continue
+		}
+		out.Repos = append(out.Repos, s)
+		if s.EOLOnly {
+			out.Hints = append(out.Hints, s.RelPath+": the "+strconv.Itoa(s.UnstagedCount)+" unstaged changes are only line-ending (CRLF/LF) differences; check core.autocrlf / .gitattributes before committing")
+		}
 	}
 	return mcpkit.JSON(out, m.maxOutputBytes()), nil, nil
 }
@@ -256,6 +278,14 @@ func inspectSingleRepo(ctx context.Context, absPath, relPath, name string) repoS
 	summary.UntrackedCount = len(st.Untracked)
 	summary.ConflictCount = len(st.Conflicts)
 	summary.Dirty = summary.StagedCount > 0 || summary.UnstagedCount > 0 || summary.UntrackedCount > 0 || summary.ConflictCount > 0
+
+	// Many unstaged files are often just line-ending churn; git diff --quiet
+	// with --ignore-cr-at-eol exits 0 when nothing else changed.
+	if summary.UnstagedCount >= 20 {
+		if _, _, qErr := runGit(ctx, absPath, "diff", "--ignore-cr-at-eol", "--quiet"); qErr == nil {
+			summary.EOLOnly = true
+		}
+	}
 
 	if logOut, _, logErr := runGit(ctx, absPath, "log", "-n", "1", "--format=%s"); logErr == nil {
 		summary.HeadSubject = mcpkit.TruncateEllipsis(strings.TrimSpace(logOut), 160)

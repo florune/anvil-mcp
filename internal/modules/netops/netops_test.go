@@ -18,7 +18,7 @@ import (
 
 func newTestModule() *Module {
 	cfg := config.Default()
-	return New(cfg.Net, cfg.Security)
+	return New(cfg.Net, cfg.Security, nil)
 }
 
 func resultText(t *testing.T, res *mcp.CallToolResult) string {

@@ -18,7 +18,7 @@ On Windows, AI agents waste turns and tokens on the same failures again and agai
 - Editing `package.json` by decode + re-encode reorders every key; editing TOML drops comments.
 - Reading a 1,500-line file to find one function signature.
 
-`anvil-mcp` replaces those workflows with **25 deterministic tools** designed so that even weaker models use them correctly: every "not found" result explains why and suggests the next call, output is bounded, and writes never corrupt files.
+`anvil-mcp` replaces those workflows with **29 deterministic tools** designed so that even weaker models use them correctly: every "not found" result explains why and suggests the next call, output is bounded, and writes never corrupt files.
 
 What it was tested against:
 
@@ -28,7 +28,7 @@ What it was tested against:
 
 ---
 
-## Tools (25)
+## Tools (29)
 
 | Area | Tool | What it replaces / does |
 | :--- | :--- | :--- |
@@ -39,18 +39,20 @@ What it was tested against:
 | **Files** | `file_find` | `Get-ChildItem -Recurse`. Name/glob/`**` search, skips `node_modules`, `.git`, `bin`, `obj`..., sorting and paging, "did you mean" names. |
 | **Exec** | `run_command` | Typing commands into PowerShell. Program + **argument array, no shell**; GBK output decoded, colors stripped, head + tail of long output, whole process tree killed on timeout, stdin closed so prompts cannot hang. |
 | **Exec** | `proc_start` / `proc_status` / `proc_logs` / `proc_stop` | Dev servers and watchers: start in background, wait for a port or log line, read new output by cursor or regex, stop the whole tree. |
-| Code | `project_map` | Compact tree, language stats, manifest summaries, entry points. |
+| Code | `project_map` | Compact tree, language stats, manifests (Go, npm, Cargo, Python, Maven, Gradle, .NET, PHP, CMake), **how to build/test/run** (scripts, Makefile, CI steps) and AI instruction files to read first. |
 | Code | `code_outline` | Types/functions with line ranges (Go AST; heuristic for TS/JS/Vue/Python/Rust/Java/C#/C/C++ — tree-sitter is on the roadmap). |
-| Code | `code_find_symbol` | Definitions and references (Go AST-accurate). |
+| Code | `code_find_symbol` | Definitions first, then references, then tests; Go hits include the enclosing function. |
 | Structured | `struct_query` | Query JSON / **JSONC** / YAML / TOML / `.env` by path; misses return available keys and the closest key name. |
-| Structured | `struct_patch` | Set/delete one key **editing only the target bytes** — key order, comments, quotes and indentation are preserved. Every change is verified semantically before writing. `dry_run: true` by default. |
+| Structured | `struct_patch` | Set/delete/append in JSON/JSONC/YAML/TOML/`.env` **editing only the target bytes** — key order, comments, quotes and indentation are preserved; several changes per call (`ops`, all or nothing). Every change is verified semantically before writing. `dry_run: true` by default. |
 | Structured | `table_inspect` | `.xlsx` / `.csv` / `.tsv` with search, column projection and paging. |
 | Structured | `doc_extract` | Text from `.docx` / `.pdf`, `.zip` listing and previews. |
-| Search | `fast_search` | `Select-String` / `findstr`. Concurrent literal/regex search with globs and context. |
+| Search | `fast_search` | `Select-String` / `findstr`. Concurrent search grouped by file; searches GBK/UTF-16 files, several queries, `**` globs, exclude, lines/files/count output; explains zero results (unescaped regex, case, globs). |
 | Search | `batch_replace` | Multi-file replace with diffs, `dry_run: true` by default. |
 | Git | `git_digest` | Branch, ahead/behind, staged/unstaged/untracked, diff stats and recent commits in one call. |
-| Git | `workspace_git_status` | Status of every repository under a directory. |
-| Net | `http_request` | `curl` / `Invoke-WebRequest` without quoting issues. |
+| Git | `git_diff` | Unstaged/staged/branch diffs with per-file size budgets; flags CRLF-only changes and untracked files. |
+| Git | `git_log` / `git_show` / `git_blame` | History filtered by path/author/date/message, one commit with budgeted patch, line-range blame merged by commit. |
+| Git | `workspace_git_status` | Status of every repository under a directory; clean repos collapsed, line-ending-only churn detected. |
+| Net | `http_request` | `curl` / `Invoke-WebRequest` without quoting issues; `save_to` for downloads. Only localhost/private networks unless hosts are listed in `net.allow_hosts`. |
 | Windows | `port_inspect` | Which process owns a port (PID, name, command line). Read-only. |
 | Windows | `port_kill` | Free a busy port: stops the listening process tree, never system processes or the server itself. |
 | Windows | `clipboard_tool` | Read clipboard text or save clipboard images. |

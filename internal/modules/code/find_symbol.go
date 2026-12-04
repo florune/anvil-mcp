@@ -7,6 +7,7 @@ import (
 	"go/token"
 	"io/fs"
 	"os"
+	"path"
 	"path/filepath"
 	"regexp"
 	"runtime"
@@ -15,6 +16,7 @@ import (
 	"sync"
 
 	"github.com/florune/anvil-mcp/internal/mcpkit"
+	"github.com/florune/anvil-mcp/internal/textenc"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
@@ -25,17 +27,20 @@ const (
 )
 
 type codeFindSymbolInput struct {
-	Path       string `json:"path" jsonschema:"File or directory path inside allowed roots to search"`
-	Symbol     string `json:"symbol" jsonschema:"Exact symbol identifier to find"`
-	Kind       string `json:"kind,omitempty" jsonschema:"Filter by hit kind: all (default), def, or ref"`
-	IgnoreCase bool   `json:"ignore_case,omitempty" jsonschema:"Case-insensitive symbol matching (default false)"`
-	MaxHits    int    `json:"max_hits,omitempty" jsonschema:"Maximum hits to return (default from config, max 200)"`
+	Path         string `json:"path,omitempty" jsonschema:"File or directory to search (default: the workspace root)"`
+	Symbol       string `json:"symbol" jsonschema:"Exact identifier to find (e.g. NewServer, handleLogin)"`
+	Kind         string `json:"kind,omitempty" jsonschema:"all (default), def or ref"`
+	IgnoreCase   bool   `json:"ignore_case,omitempty" jsonschema:"Case-insensitive symbol matching (default false)"`
+	ExcludeTests bool   `json:"exclude_tests,omitempty" jsonschema:"Skip test files (*_test.go, *.spec.ts, test_*.py, tests/ ...). By default they are included but listed after source files"`
+	MaxHits      int    `json:"max_hits,omitempty" jsonschema:"Maximum hits to return (default 100, max 200). Definitions are always returned first"`
 }
 
 type symbolHit struct {
 	File    string `json:"file"`
 	Line    int    `json:"line"`
 	Kind    string `json:"kind"`
+	In      string `json:"in,omitempty" jsonschema:"Enclosing function or method (Go)"`
+	Test    bool   `json:"test,omitempty"`
 	Snippet string `json:"snippet"`
 }
 
@@ -44,17 +49,20 @@ type codeFindSymbolOutput struct {
 	Symbol       string      `json:"symbol"`
 	Kind         string      `json:"kind"`
 	FilesScanned int         `json:"files_scanned"`
+	Defs         int         `json:"defs"`
+	Refs         int         `json:"refs"`
 	TotalHits    int         `json:"total_hits"`
 	Truncated    bool        `json:"truncated"`
 	Hits         []symbolHit `json:"hits"`
+	Hints        []string    `json:"hints,omitempty"`
 }
 
 func (m *Module) registerCodeFindSymbol(s *mcp.Server) {
 	mcp.AddTool(s, &mcp.Tool{
 		Name: "code_find_symbol",
-		Description: "Find definitions and/or references of an exact symbol across a file or directory. " +
-			"Uses Go AST for .go files (completely ignoring comments and string literals, accurately distinguishing def vs ref) " +
-			"and concurrent bounded whole-word scanning for other source languages.",
+		Description: "Use instead of grepping for a function/type name. Finds definitions and references of an exact identifier across a directory: " +
+			"definitions first, then references in source files, then tests. Go uses the AST (ignores comments/strings, exact def vs ref, " +
+			"reports the enclosing function); other languages use whole-word scanning. Example: {symbol: \"handleLogin\", kind: \"def\"}.",
 		Annotations: mcpkit.ReadOnlyAnnotations("Find Code Symbol"),
 	}, m.handleCodeFindSymbol)
 }
@@ -84,9 +92,13 @@ func (m *Module) handleCodeFindSymbol(ctx context.Context, _ *mcp.CallToolReques
 		maxHits = maxSymbolHitsCap
 	}
 
-	resolved, err := m.guard.ResolveExisting(in.Path)
+	path := in.Path
+	if strings.TrimSpace(path) == "" {
+		path = m.guard.Base()
+	}
+	resolved, err := m.guard.ResolveExisting(path)
 	if err != nil {
-		return mcpkit.Error("invalid path: %v", err), nil, nil
+		return mcpkit.ErrorWithHints(err.Error()), nil, nil
 	}
 	info, err := os.Stat(resolved)
 	if err != nil {
@@ -209,15 +221,28 @@ func (m *Module) handleCodeFindSymbol(ctx context.Context, _ *mcp.CallToolReques
 						return
 					}
 					job := jobs[idx]
-					data, readErr := m.readFileLimited(job.absPath)
-					if readErr != nil || isBinaryContent(data) {
+					test := isTestFile(job.relPath)
+					if test && in.ExcludeTests {
 						continue
 					}
-					if job.isGo {
-						perFileHits[idx] = findGoSymbol(job.absPath, job.relPath, data, symbol, kind, in.IgnoreCase)
-					} else {
-						perFileHits[idx] = findNonGoSymbol(job.relPath, data, kind, wordRe, defRe)
+					data, readErr := m.readFileLimited(job.absPath)
+					if readErr != nil {
+						continue
 					}
+					text, _, decErr := textenc.Decode(data)
+					if decErr != nil {
+						continue // binary
+					}
+					var fh []symbolHit
+					if job.isGo {
+						fh = findGoSymbol(job.absPath, job.relPath, []byte(text), symbol, kind, in.IgnoreCase)
+					} else {
+						fh = findNonGoSymbol(job.relPath, []byte(text), kind, wordRe, defRe)
+					}
+					for i := range fh {
+						fh[i].Test = test
+					}
+					perFileHits[idx] = fh
 				}
 			}()
 		}
@@ -228,28 +253,49 @@ func (m *Module) handleCodeFindSymbol(ctx context.Context, _ *mcp.CallToolReques
 		return mcpkit.Error("search canceled: %v", err), nil, nil
 	}
 
-	hits := make([]symbolHit, 0, min(maxHits, 64))
-	totalHits := 0
-	truncated := false
+	// Ranking: definitions (source, then tests), then references (source, then
+	// tests); file order and line order are kept within each group. Truncation
+	// therefore never drops a definition in favour of a reference.
+	var all []symbolHit
 	for _, fileHits := range perFileHits {
-		for _, h := range fileHits {
-			totalHits++
-			if len(hits) < maxHits {
-				hits = append(hits, h)
-			} else {
-				truncated = true
-			}
+		all = append(all, fileHits...)
+	}
+	rank := func(h symbolHit) int {
+		r := 0
+		if h.Kind != "def" {
+			r += 2
+		}
+		if h.Test {
+			r++
+		}
+		return r
+	}
+	sort.SliceStable(all, func(i, j int) bool { return rank(all[i]) < rank(all[j]) })
+
+	out := codeFindSymbolOutput{Root: resolved, Symbol: symbol, Kind: kind, FilesScanned: len(jobs), TotalHits: len(all), Hits: []symbolHit{}}
+	for _, h := range all {
+		if h.Kind == "def" {
+			out.Defs++
+		} else {
+			out.Refs++
+		}
+		if len(out.Hits) < maxHits {
+			out.Hits = append(out.Hits, h)
+		} else {
+			out.Truncated = true
 		}
 	}
-
-	out := codeFindSymbolOutput{
-		Root:         resolved,
-		Symbol:       symbol,
-		Kind:         kind,
-		FilesScanned: len(jobs),
-		TotalHits:    totalHits,
-		Truncated:    truncated,
-		Hits:         hits,
+	switch {
+	case len(all) == 0:
+		if !in.IgnoreCase {
+			out.Hints = append(out.Hints, "no exact match; retry with ignore_case: true if the casing may differ")
+		}
+		out.Hints = append(out.Hints, "symbol must be a whole identifier; use fast_search for partial names or text")
+	case out.Defs == 0 && kind != "ref":
+		out.Hints = append(out.Hints, "only references were found: the definition is outside this path (another directory, a dependency, or generated code)")
+	}
+	if out.Truncated {
+		out.Hints = append(out.Hints, "truncated: definitions are listed first; narrow path or use kind: \"def\"")
 	}
 	return mcpkit.JSON(out, m.security.MaxOutputBytes), nil, nil
 }
@@ -280,6 +326,12 @@ func findGoSymbol(absPath, relPath string, src []byte, symbol, wantKind string, 
 	var hits []symbolHit
 
 	for _, decl := range file.Decls {
+		enclosing := ""
+		var declName *ast.Ident
+		if fd, ok := decl.(*ast.FuncDecl); ok {
+			enclosing = goFuncLabel(fd)
+			declName = fd.Name
+		}
 		ast.Inspect(decl, func(n ast.Node) bool {
 			id, ok := n.(*ast.Ident)
 			if !ok {
@@ -304,10 +356,15 @@ func findGoSymbol(absPath, relPath string, src []byte, symbol, wantKind string, 
 				return true
 			}
 			seen[key] = struct{}{}
+			in := enclosing
+			if id == declName {
+				in = "" // the function's own name
+			}
 			hits = append(hits, symbolHit{
 				File:    relPath,
 				Line:    lineNum,
 				Kind:    hitKind,
+				In:      in,
 				Snippet: trimSnippet(lines[lineNum-1]),
 			})
 			return true
@@ -487,4 +544,51 @@ func stripSimpleLineComment(line string) string {
 
 func trimSnippet(s string) string {
 	return mcpkit.TruncateEllipsis(strings.TrimSpace(s), maxSnippetChars)
+}
+
+// goFuncLabel renders "func Name" or "method (*T).Name" for hit context.
+func goFuncLabel(fd *ast.FuncDecl) string {
+	if fd.Recv == nil || len(fd.Recv.List) == 0 {
+		return "func " + fd.Name.Name
+	}
+	recv := ""
+	switch t := fd.Recv.List[0].Type.(type) {
+	case *ast.StarExpr:
+		if id, ok := t.X.(*ast.Ident); ok {
+			recv = "*" + id.Name
+		} else if ix, ok := t.X.(*ast.IndexExpr); ok {
+			if id, ok := ix.X.(*ast.Ident); ok {
+				recv = "*" + id.Name
+			}
+		}
+	case *ast.Ident:
+		recv = t.Name
+	case *ast.IndexExpr:
+		if id, ok := t.X.(*ast.Ident); ok {
+			recv = id.Name
+		}
+	}
+	return "method (" + recv + ")." + fd.Name.Name
+}
+
+// isTestFile recognizes common test file and directory conventions.
+func isTestFile(rel string) bool {
+	r := strings.ToLower(rel)
+	base := path.Base(r)
+	for _, dir := range []string{"test/", "tests/", "__tests__/", "spec/", "testdata/"} {
+		if strings.HasPrefix(r, dir) || strings.Contains(r, "/"+dir) {
+			return true
+		}
+	}
+	switch {
+	case strings.HasSuffix(base, "_test.go"),
+		strings.Contains(base, ".test."), strings.Contains(base, ".spec."),
+		strings.HasPrefix(base, "test_") && strings.HasSuffix(base, ".py"),
+		strings.HasSuffix(base, "_test.py"),
+		strings.HasSuffix(base, "tests.cs"), strings.HasSuffix(base, "test.cs"),
+		strings.HasSuffix(base, "test.java"), strings.HasSuffix(base, "tests.java"),
+		strings.HasSuffix(base, "_test.rs"):
+		return true
+	}
+	return false
 }

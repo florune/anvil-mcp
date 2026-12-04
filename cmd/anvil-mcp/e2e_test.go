@@ -153,6 +153,10 @@ func TestAllToolsLiveStdioE2E(t *testing.T) {
 		"batch_replace",
 		"git_digest",
 		"workspace_git_status",
+		"git_diff",
+		"git_log",
+		"git_blame",
+		"git_show",
 		"http_request",
 		"port_inspect",
 		"port_kill",
@@ -287,6 +291,10 @@ func TestAllToolsLiveStdioE2E(t *testing.T) {
 		gd := callOK("git_digest", map[string]any{"path": repoDir})
 		if gd["head_commit"] == nil {
 			t.Errorf("git_digest missing head_commit: %v", gd)
+		}
+		gl := callOK("git_log", map[string]any{"path": repoDir})
+		if gl["count"].(float64) < 1 {
+			t.Errorf("git_log returned no commits: %v", gl)
 		}
 		wgs := callOK("workspace_git_status", map[string]any{"path": workspace, "dirty_only": true})
 		if wgs["returned_repos"] != float64(1) {

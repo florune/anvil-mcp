@@ -37,12 +37,13 @@ type structQueryOutput struct {
 }
 
 type structPatchInput struct {
-	Path   string `json:"path" jsonschema:"Path to existing JSON, YAML, or TOML file inside allowed roots"`
-	Query  string `json:"query" jsonschema:"Dot/bracket path to set or delete (e.g. server.port, items[1].enabled, [\"a.b\"].c)"`
-	Value  any    `json:"value,omitempty" jsonschema:"New value to set at query path (ignored when delete is true)"`
-	Delete bool   `json:"delete,omitempty" jsonschema:"If true, delete the target key or array element instead of setting value"`
-	DryRun *bool  `json:"dry_run,omitempty" jsonschema:"Preview diff without modifying disk (defaults to true; explicitly pass false to apply)"`
-	Format string `json:"format,omitempty" jsonschema:"Optional format override: json, yaml, or toml (auto-detected from extension if omitted)"`
+	Path   string    `json:"path" jsonschema:"Existing JSON, JSONC, YAML, TOML or .env file"`
+	Ops    []patchOp `json:"ops,omitempty" jsonschema:"Several changes applied in order in one call: [{op: set|delete|append, path, value}]. All succeed or nothing is written"`
+	Query  string    `json:"query,omitempty" jsonschema:"Single change: dot/bracket path to set or delete (e.g. server.port, items[1].enabled, [\"a.b\"].c)"`
+	Value  any       `json:"value,omitempty" jsonschema:"New value to set at query path (ignored when delete is true)"`
+	Delete bool      `json:"delete,omitempty" jsonschema:"If true, delete the target key or array element instead of setting value"`
+	DryRun *bool     `json:"dry_run,omitempty" jsonschema:"Preview diff without modifying disk (defaults to true; explicitly pass false to apply)"`
+	Format string    `json:"format,omitempty" jsonschema:"Optional format override: json, yaml, or toml (auto-detected from extension if omitted)"`
 }
 
 type structPatchOutput struct {
@@ -70,9 +71,10 @@ func (m *Module) registerStructQuery(s *mcp.Server) {
 func (m *Module) registerStructPatch(s *mcp.Server) {
 	mcp.AddTool(s, &mcp.Tool{
 		Name: "struct_patch",
-		Description: "Use instead of hand-editing config files or PowerShell/jq/yq. Sets or deletes one key/array element in a JSON, JSONC (comments allowed), YAML or TOML file " +
-			"by editing only the target bytes, so key order, indentation, comments and quotes stay untouched and the diff is minimal. Missing parent keys are created. " +
-			"Defaults to dry_run=true (returns a diff only); call again with dry_run=false to write. Example: {path: \"package.json\", query: \"scripts.build\", value: \"vite build\"}.",
+		Description: "Use instead of hand-editing config files or PowerShell/jq/yq. Sets, deletes or appends values in JSON, JSONC (comments allowed), YAML, TOML or .env files " +
+			"by editing only the target bytes, so key order, indentation, comments and quotes stay untouched and the diff is minimal. Missing parent keys are created; " +
+			"several changes go in one call via ops (all or nothing). Defaults to dry_run=true (returns a diff only); call again with dry_run=false to write. " +
+			"Example: {path: \"package.json\", query: \"scripts.build\", value: \"vite build\"} or {path: \".env\", ops: [{op: \"set\", path: \"PORT\", value: \"9090\"}]}.",
 		Annotations: mcpkit.LocalWriteAnnotations("Patch Structured Config"),
 	}, m.handleStructPatch)
 }
@@ -120,84 +122,60 @@ func (m *Module) handleStructQuery(_ context.Context, _ *mcp.CallToolRequest, in
 func (m *Module) handleStructPatch(_ context.Context, _ *mcp.CallToolRequest, in structPatchInput) (*mcp.CallToolResult, any, error) {
 	resolved, err := m.guard.ResolveExisting(in.Path)
 	if err != nil {
-		return mcpkit.Error("invalid path: %v", err), nil, nil
+		return mcpkit.ErrorWithHints(err.Error()), nil, nil
 	}
 	// Extra write-target verification (rejects dangling symlinks / boundary issues).
 	if _, err := m.guard.ResolveForWrite(resolved); err != nil {
 		return mcpkit.Error("write path rejected: %v", err), nil, nil
 	}
-
-	format, err := detectStructFormat(resolved, in.Format, false)
+	format, err := detectStructFormat(resolved, in.Format, true)
 	if err != nil {
-		return mcpkit.Error("%v", err), nil, nil
+		return mcpkit.ErrorWithHints(err.Error()), nil, nil
 	}
 
-	tokens, err := parsePathExpr(in.Query)
-	if err != nil {
-		return mcpkit.Error("invalid query: %v", err), nil, nil
+	ops := append([]patchOp(nil), in.Ops...)
+	if strings.TrimSpace(in.Query) != "" {
+		op := patchOp{Op: "set", Path: in.Query, Value: in.Value}
+		if in.Delete {
+			op.Op = "delete"
+		}
+		ops = append([]patchOp{op}, ops...)
 	}
-	if len(tokens) == 0 {
-		return mcpkit.Error("query must not be empty for struct_patch"), nil, nil
+	if len(ops) == 0 {
+		return mcpkit.ErrorWithHints("nothing to change", "pass query + value (or delete: true), or ops: [{op, path, value}] for several changes"), nil, nil
 	}
 
 	dryRun := true
 	if in.DryRun != nil {
 		dryRun = *in.DryRun
 	}
-
 	origBytes, info, err := m.readFileLimited(resolved)
 	if err != nil {
 		return mcpkit.Error("read file: %v", err), nil, nil
 	}
 
-	normVal := normalizeValue(in.Value)
 	mode := "surgical"
-	var warnings []string
-	var newBytes []byte
-	if format == "yaml" {
-		newBytes, err = patchYAML(origBytes, tokens, normVal, in.Delete)
+	var warnings, hints []string
+	cur := origBytes
+	for i, op := range ops {
+		next, res, err := applyPatchOp(cur, format, op)
 		if err != nil {
-			return mcpkit.Error("patch yaml at %q: %v", in.Query, err), nil, nil
-		}
-	} else {
-		// Compute the semantically expected document first; it drives no-op
-		// detection and verifies the byte-level edit below.
-		expected, deleted, err := expectedPatchedDoc(origBytes, format, tokens, normVal, in.Delete)
-		if err != nil {
-			return mcpkit.Error("%v", err), nil, nil
-		}
-		if in.Delete && !deleted {
-			out := structPatchOutput{File: resolved, Format: format, Query: in.Query, DryRun: dryRun, Mode: mode,
-				Hints: []string{fmt.Sprintf("nothing deleted: %q does not exist", in.Query)}}
-			return mcpkit.JSON(out, m.maxOutputBytes()), nil, nil
-		}
-
-		switch format {
-		case "json":
-			newBytes, _, err = patchJSONSurgical(origBytes, tokens, normVal, in.Delete)
-			if err != nil {
-				return mcpkit.Error("patch json at %q: %v", in.Query, err), nil, nil
+			label := fmt.Sprintf("op %d (%s %s)", i+1, opName(op), op.Path)
+			if len(ops) == 1 {
+				label = fmt.Sprintf("%s %s", opName(op), op.Path)
 			}
-			if ok, verr := semanticallyEqual(newBytes, format, expected); verr != nil || !ok {
-				return mcpkit.Error("refusing to write: surgical JSON edit did not produce the expected document (please report this file shape); details: %v", verr), nil, nil
-			}
-		case "toml":
-			newBytes, err = patchTOMLSurgical(origBytes, tokens, normVal, in.Delete)
-			if err == nil {
-				if ok, _ := semanticallyEqual(newBytes, format, expected); !ok {
-					err = errTOMLFallback
-				}
-			}
-			if err != nil {
-				newBytes, err = serializeStructured(expected, format)
-				if err != nil {
-					return mcpkit.Error("serialize %s: %v", format, err), nil, nil
-				}
-				mode = "rewrite"
-				warnings = append(warnings, "formatting_changed: this TOML change could not be applied in place, so the whole file was re-serialized; comments, key order and quote styles may be lost. Review the diff before applying.")
-			}
+			return mcpkit.ErrorWithHints(fmt.Sprintf("%s: %v", label, err), "nothing was written; struct_query shows the current structure"), nil, nil
 		}
+		if res.rewrite && mode != "rewrite" {
+			mode = "rewrite"
+			warnings = append(warnings, "formatting_changed: a TOML change could not be applied in place, so the whole file was re-serialized; comments, key order and quote styles may be lost. Review the diff before applying.")
+		}
+		if res.note != "" {
+			hints = append(hints, res.note)
+		}
+		cur = next
 	}
+	newBytes := cur
 
 	// Re-parse output to verify syntactic validity before writing.
 	if _, err := parseStructured(newBytes, format); err != nil {
@@ -220,21 +198,35 @@ func (m *Module) handleStructPatch(_ context.Context, _ *mcp.CallToolRequest, in
 		applied = true
 	}
 
+	query := in.Query
+	if query == "" && len(ops) == 1 {
+		query = ops[0].Path
+	} else if len(ops) > 1 {
+		query = fmt.Sprintf("%d ops", len(ops))
+	}
 	out := structPatchOutput{
 		File:     resolved,
 		Format:   format,
-		Query:    in.Query,
+		Query:    query,
 		DryRun:   dryRun,
 		Applied:  applied,
 		Changed:  changed,
 		Mode:     mode,
 		Warnings: warnings,
+		Hints:    hints,
 		Diff:     diff,
 	}
 	if dryRun && changed {
 		out.Hints = append(out.Hints, "preview only: call again with dry_run=false to write this change")
 	}
 	return mcpkit.JSON(out, m.maxOutputBytes()), nil, nil
+}
+
+func opName(op patchOp) string {
+	if op.Op == "" {
+		return "set"
+	}
+	return strings.ToLower(op.Op)
 }
 
 // expectedPatchedDoc applies the change to the decoded document.
@@ -398,6 +390,15 @@ func normalizeValue(v any) any {
 		return x.String()
 	case float64:
 		if !math.IsNaN(x) && !math.IsInf(x, 0) && math.Trunc(x) == x && math.Abs(x) <= (1<<53) {
+			return int64(x)
+		}
+		return x
+	case int:
+		return int64(x)
+	case int32:
+		return int64(x)
+	case uint64:
+		if x <= math.MaxInt64 {
 			return int64(x)
 		}
 		return x

@@ -534,18 +534,15 @@ func UseWidget(w *Widget) string {
 	})
 	outAll := decodeResult[codeFindSymbolOutput](t, resAll)
 
-	// Expected exact AST hits (excluding lines 3, 4, 11, 12 which are comments/strings):
-	// use.go:3 ref
-	// widget.go:6 def
-	// widget.go:10 ref
-	// widget.go:14 ref
+	// Expected exact AST hits (excluding lines 3, 4, 11, 12 which are comments/strings),
+	// definitions first, then references in file/line order.
 	wantHits := []struct {
 		file string
 		line int
 		kind string
 	}{
-		{"use.go", 3, "ref"},
 		{"widget.go", 6, "def"},
+		{"use.go", 3, "ref"},
 		{"widget.go", 10, "ref"},
 		{"widget.go", 14, "ref"},
 	}

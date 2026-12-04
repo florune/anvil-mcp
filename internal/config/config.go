@@ -123,6 +123,10 @@ type NetConfig struct {
 	Enabled          bool `yaml:"enabled"`
 	TimeoutSeconds   int  `yaml:"timeout_seconds"`
 	MaxResponseBytes int  `yaml:"max_response_bytes"`
+	// AllowHosts lists hosts http_request may reach besides loopback and
+	// private-network addresses (always allowed). Supports "*.example.com";
+	// "*" allows every host.
+	AllowHosts []string `yaml:"allow_hosts"`
 }
 
 // WinOpsConfig configures Windows developer environment tools.

@@ -27,7 +27,7 @@ const (
 )
 
 type projectMapInput struct {
-	Path       string `json:"path" jsonschema:"Directory path inside allowed roots to analyze"`
+	Path       string `json:"path,omitempty" jsonschema:"Directory to analyze (default: the workspace root)"`
 	MaxDepth   int    `json:"max_depth,omitempty" jsonschema:"Maximum directory depth for the tree view (default 3, max 6)"`
 	MaxEntries int    `json:"max_entries,omitempty" jsonschema:"Maximum tree entries to include (default from config, max 500)"`
 }
@@ -67,6 +67,7 @@ type manifestSummaries struct {
 	PackageJSON *packageJSONSummary `json:"package_json,omitempty"`
 	CargoToml   *cargoTomlSummary   `json:"cargo_toml,omitempty"`
 	PyProject   *pyprojectSummary   `json:"pyproject_toml,omitempty"`
+	Others      []manifestInfo      `json:"others,omitempty"`
 }
 
 type projectMapOutput struct {
@@ -77,6 +78,8 @@ type projectMapOutput struct {
 	Languages     []languageStat     `json:"languages,omitempty"`
 	Manifests     *manifestSummaries `json:"manifests,omitempty"`
 	EntryPoints   []string           `json:"entry_points,omitempty"`
+	Commands      []projectCommand   `json:"commands,omitempty" jsonschema:"How to build, test and run this project (from package.json, Makefile, go.mod, *.csproj, CI ...)"`
+	AgentDocs     []string           `json:"agent_docs,omitempty" jsonschema:"AI instruction files to read first (AGENTS.md, CLAUDE.md, .cursorrules ...)"`
 }
 
 func (m *Module) registerProjectMap(s *mcp.Server) {
@@ -84,15 +87,19 @@ func (m *Module) registerProjectMap(s *mcp.Server) {
 		Name: "project_map",
 		Description: "Call this FIRST when exploring a repository or directory instead of running multiple directory listing commands. " +
 			"Returns a compact directory tree (skipping .git, node_modules, vendor, build artifacts), file counts by extension, " +
-			"parsed manifest summaries (go.mod, package.json, Cargo.toml, pyproject.toml), and detected entry points.",
+			"manifest summaries (go.mod, package.json, Cargo.toml, pyproject.toml, pom.xml, *.csproj/*.sln, build.gradle, composer.json, CMakeLists.txt, requirements.txt), " +
+			"entry points, the commands to build/test/run the project, and AI instruction files (AGENTS.md, CLAUDE.md, .cursorrules) to read first.",
 		Annotations: mcpkit.ReadOnlyAnnotations("Project Map"),
 	}, m.handleProjectMap)
 }
 
 func (m *Module) handleProjectMap(ctx context.Context, _ *mcp.CallToolRequest, in projectMapInput) (*mcp.CallToolResult, any, error) {
+	if strings.TrimSpace(in.Path) == "" {
+		in.Path = m.guard.Base()
+	}
 	root, err := m.guard.ResolveExisting(in.Path)
 	if err != nil {
-		return mcpkit.Error("invalid path: %v", err), nil, nil
+		return mcpkit.ErrorWithHints(err.Error()), nil, nil
 	}
 	info, err := os.Stat(root)
 	if err != nil {
@@ -246,6 +253,12 @@ func (m *Module) handleProjectMap(ctx context.Context, _ *mcp.CallToolRequest, i
 	languages := topLanguages(langCounts, maxLanguageCount)
 	sort.Strings(entryPoints)
 	manifests := m.parseManifests(root)
+	if others := m.otherManifests(root); len(others) > 0 {
+		if manifests == nil {
+			manifests = &manifestSummaries{}
+		}
+		manifests.Others = others
+	}
 
 	out := projectMapOutput{
 		Root:          root,
@@ -255,6 +268,8 @@ func (m *Module) handleProjectMap(ctx context.Context, _ *mcp.CallToolRequest, i
 		Languages:     languages,
 		Manifests:     manifests,
 		EntryPoints:   entryPoints,
+		Commands:      m.detectCommands(root),
+		AgentDocs:     detectAgentDocs(root),
 	}
 	return mcpkit.JSON(out, m.security.MaxOutputBytes), nil, nil
 }

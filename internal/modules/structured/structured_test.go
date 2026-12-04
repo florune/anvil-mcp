@@ -285,14 +285,14 @@ func TestStructPatchSafetyAndFormats(t *testing.T) {
 		t.Errorf("TOML file content unexpected:\n%s", string(tomlRaw))
 	}
 
-	// Wildcard and .env must be rejected by struct_patch.
+	// Wildcards are rejected; nested paths are rejected for .env files.
 	if res, _, _ := mod.handleStructPatch(context.Background(), nil, structPatchInput{Path: jsonPath, Query: "items[*]", Value: 1}); !res.IsError {
 		t.Error("expected error for wildcard in struct_patch")
 	}
 	envPath := filepath.Join(root, ".env")
 	writeFile(t, envPath, []byte("A=1\n"))
-	if res, _, _ := mod.handleStructPatch(context.Background(), nil, structPatchInput{Path: envPath, Query: "A", Value: "2"}); !res.IsError {
-		t.Error("expected error for .env in struct_patch")
+	if res, _, _ := mod.handleStructPatch(context.Background(), nil, structPatchInput{Path: envPath, Query: "A.b", Value: "2"}); !res.IsError {
+		t.Error("expected error for nested .env path")
 	}
 }
 

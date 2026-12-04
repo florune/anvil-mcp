@@ -75,6 +75,9 @@ net:
   timeout_seconds: 15
   # Maximum HTTP response body returned (bytes).
   max_response_bytes: 32768
+  # Hosts http_request may reach besides localhost and private networks
+  # (always allowed). Patterns like "*.example.com"; "*" allows every host.
+  allow_hosts: []
 
 winops:
   enabled: true

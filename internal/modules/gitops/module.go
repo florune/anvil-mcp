@@ -42,6 +42,7 @@ func (m *Module) Name() string {
 // Register attaches git_digest and workspace_git_status to the MCP server.
 func (m *Module) Register(s *mcp.Server) error {
 	m.registerGitDigest(s)
+	m.registerHistoryTools(s)
 	m.registerWorkspaceGitStatus(s)
 	return nil
 }

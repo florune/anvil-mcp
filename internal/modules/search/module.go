@@ -5,12 +5,12 @@ import (
 	"fmt"
 	"io"
 	"os"
-	"path"
 	"path/filepath"
 	"strings"
 
 	"github.com/florune/anvil-mcp/internal/config"
 	"github.com/florune/anvil-mcp/internal/fsutil"
+	"github.com/florune/anvil-mcp/internal/globx"
 	"github.com/florune/anvil-mcp/internal/security"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
@@ -128,14 +128,13 @@ func parseGlobPatterns(raw string) ([]string, error) {
 	if trimmed == "" {
 		return nil, nil
 	}
-	parts := strings.Split(trimmed, ",")
-	patterns := make([]string, 0, len(parts))
-	for _, p := range parts {
+	var patterns []string
+	for _, p := range strings.Split(trimmed, ",") {
 		p = strings.TrimSpace(strings.ReplaceAll(p, "\\", "/"))
 		if p == "" {
 			continue
 		}
-		if _, err := path.Match(p, "test"); err != nil {
+		if err := globx.Validate(p); err != nil {
 			return nil, fmt.Errorf("invalid glob pattern %q: %w", p, err)
 		}
 		patterns = append(patterns, p)
@@ -143,22 +142,14 @@ func parseGlobPatterns(raw string) ([]string, error) {
 	return patterns, nil
 }
 
+// matchGlobs reports whether a file matches any pattern (all files when none).
 func matchGlobs(baseName, relSlash string, patterns []string) bool {
 	if len(patterns) == 0 {
 		return true
 	}
-	baseLower := strings.ToLower(baseName)
-	relLower := strings.ToLower(relSlash)
 	for _, pat := range patterns {
-		patLower := strings.ToLower(pat)
-		if strings.ContainsRune(patLower, '/') {
-			if ok, _ := path.Match(patLower, relLower); ok {
-				return true
-			}
-		} else {
-			if ok, _ := path.Match(patLower, baseLower); ok {
-				return true
-			}
+		if globx.Match(pat, baseName, relSlash) {
+			return true
 		}
 	}
 	return false

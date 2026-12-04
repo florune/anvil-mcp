@@ -7,11 +7,11 @@ import (
 	"os"
 	"path"
 	"path/filepath"
-	"regexp"
 	"sort"
 	"strings"
 	"time"
 
+	"github.com/florune/anvil-mcp/internal/globx"
 	"github.com/florune/anvil-mcp/internal/mcpkit"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
@@ -206,48 +206,11 @@ func compileFindPattern(pattern string) (func(name, rel string) bool, error) {
 			return ok
 		}, nil
 	}
-	re, err := globToRegexp(p)
+	re, err := globx.ToRegexp(p)
 	if err != nil {
 		return nil, err
 	}
 	return func(_, rel string) bool { return re.MatchString(strings.ToLower(rel)) }, nil
-}
-
-// globToRegexp converts a slash glob with ** support into an anchored regexp.
-func globToRegexp(glob string) (*regexp.Regexp, error) {
-	var b strings.Builder
-	b.WriteString("^")
-	for i := 0; i < len(glob); i++ {
-		c := glob[i]
-		switch c {
-		case '*':
-			if i+1 < len(glob) && glob[i+1] == '*' {
-				// "**/" matches zero or more directories; a bare "**" matches anything.
-				if i+2 < len(glob) && glob[i+2] == '/' {
-					b.WriteString("(?:.*/)?")
-					i += 2
-				} else {
-					b.WriteString(".*")
-					i++
-				}
-			} else {
-				b.WriteString("[^/]*")
-			}
-		case '?':
-			b.WriteString("[^/]")
-		case '[':
-			end := strings.IndexByte(glob[i:], ']')
-			if end < 0 {
-				return nil, fmt.Errorf("unclosed '['")
-			}
-			b.WriteString(glob[i : i+end+1])
-			i += end
-		default:
-			b.WriteString(regexp.QuoteMeta(string(c)))
-		}
-	}
-	b.WriteString("$")
-	return regexp.Compile(b.String())
 }
 
 // nearNames keeps the closest non-matching names for "did you mean" hints.

@@ -155,7 +155,7 @@ func buildModules(cfg *config.Config, guard *security.Guard) []registry.Module {
 		modules = append(modules, gitops.New(cfg.Git, cfg.Security, guard))
 	}
 	if cfg.Net.Enabled {
-		modules = append(modules, netops.New(cfg.Net, cfg.Security))
+		modules = append(modules, netops.New(cfg.Net, cfg.Security, guard))
 	}
 	if cfg.WinOps.Enabled {
 		modules = append(modules, winops.New(cfg.WinOps, cfg.Security, guard))

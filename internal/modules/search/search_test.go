@@ -6,9 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"strings"
 	"testing"
-	"unicode/utf8"
 
 	"github.com/florune/anvil-mcp/internal/config"
 	"github.com/florune/anvil-mcp/internal/security"
@@ -108,67 +106,6 @@ func TestModuleRegisterMCPTools(t *testing.T) {
 	}
 	if err := mod.Close(); err != nil {
 		t.Errorf("Close failed: %v", err)
-	}
-}
-
-func TestFastSearchFeatures(t *testing.T) {
-	root := t.TempDir()
-
-	longUnicode := "needle " + strings.Repeat("中文日志内容🔥", 40)
-	writeFile(t, filepath.Join(root, "a.go"), []byte("line1\nline2\nNeedle here\nline4\nline5\n"))
-	writeFile(t, filepath.Join(root, "b.ts"), []byte("const x = 1\nconst y = 'NEEDLE_123'\n"+longUnicode+"\n"))
-	writeFile(t, filepath.Join(root, "c.vue"), []byte("<script>\nconst needle = true\n</script>\n"))
-	writeFile(t, filepath.Join(root, "node_modules", "ignored.ts"), []byte("needle inside node_modules\n"))
-	writeFile(t, filepath.Join(root, ".git", "config"), []byte("needle inside git\n"))
-	writeFile(t, filepath.Join(root, "bin.dat"), []byte("needle\x00\x01\x02"))
-
-	mod := newTestModule(t, root)
-
-	// 1. Default case-insensitive literal search with default context_lines (2).
-	res, _, _ := mod.handleFastSearch(context.Background(), nil, fastSearchInput{
-		Path:  root,
-		Query: "needle",
-	})
-	out := decodeResult[fastSearchOutput](t, res)
-	if out.FilesScanned != 3 || out.MatchedFiles != 3 || out.TotalHits != 4 || out.Truncated {
-		t.Fatalf("unexpected default search stats: %+v", out)
-	}
-	// First hit is a.go:3 with 2 context lines before and after.
-	if out.Hits[0].File != "a.go" || out.Hits[0].Line != 3 || len(out.Hits[0].Before) != 2 || len(out.Hits[0].After) != 2 {
-		t.Errorf("unexpected hit[0] context: %+v", out.Hits[0])
-	}
-	// Long UTF-8 line in b.ts:3 must be safely truncated to valid UTF-8 <= 240 bytes.
-	longHit := out.Hits[2]
-	if longHit.File != "b.ts" || longHit.Line != 3 {
-		t.Fatalf("expected longHit at b.ts:3, got %+v", longHit)
-	}
-	if !utf8.ValidString(longHit.Text) || len(longHit.Text) > maxSearchLineBytes || !strings.HasSuffix(longHit.Text, "...") {
-		t.Errorf("long UTF-8 line truncation invalid: len=%d valid=%v text=%q", len(longHit.Text), utf8.ValidString(longHit.Text), longHit.Text)
-	}
-
-	// 2. Explicit context_lines: 0 returns no Before/After.
-	resNoCtx, _, _ := mod.handleFastSearch(context.Background(), nil, fastSearchInput{
-		Path:          root,
-		Query:         "Needle",
-		CaseSensitive: true,
-		ContextLines:  intPtr(0),
-	})
-	outNoCtx := decodeResult[fastSearchOutput](t, resNoCtx)
-	if len(outNoCtx.Hits) != 1 || outNoCtx.Hits[0].File != "a.go" || len(outNoCtx.Hits[0].Before) != 0 || len(outNoCtx.Hits[0].After) != 0 {
-		t.Errorf("case_sensitive + context_lines=0 unexpected: %+v", outNoCtx)
-	}
-
-	// 3. Comma-separated glob + regex + max_hits truncation.
-	resGlob, _, _ := mod.handleFastSearch(context.Background(), nil, fastSearchInput{
-		Path:    root,
-		Query:   `needle(_\d+)?`,
-		Regex:   true,
-		Glob:    "*.ts, *.vue",
-		MaxHits: 2,
-	})
-	outGlob := decodeResult[fastSearchOutput](t, resGlob)
-	if outGlob.FilesScanned != 2 || outGlob.TotalHits != 3 || len(outGlob.Hits) != 2 || !outGlob.Truncated {
-		t.Errorf("glob+regex+max_hits unexpected: %+v", outGlob)
 	}
 }
 
