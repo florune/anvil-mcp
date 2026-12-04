@@ -6,6 +6,8 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-04
+
 ### Added
 - `build_diagnose` (exec, opt-in): runs the project's build/type-check/test command (auto-detected from
   go.mod, tsconfig.json, *.sln/*.csproj, Cargo.toml, pom.xml, build.gradle, pytest config — or a preset or
@@ -60,3 +62,7 @@ First public release.
 
 ### Fixed
 - `struct_patch` no longer reorders JSON keys or drops TOML comments.
+
+[Unreleased]: https://github.com/florune/anvil-mcp/compare/v0.4.0...HEAD
+[0.4.0]: https://github.com/florune/anvil-mcp/compare/v0.3.0...v0.4.0
+[0.3.0]: https://github.com/florune/anvil-mcp/releases/tag/v0.3.0
