@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"runtime/debug"
 	"syscall"
 
 	"github.com/florune/anvil-mcp/internal/config"
@@ -28,7 +29,18 @@ import (
 )
 
 // version can be overridden at build time via -ldflags "-X main.version=...".
-var version = "0.1.0"
+// Without it, the module version recorded by `go install ...@vX` is used.
+var version = ""
+
+func init() {
+	if version != "" {
+		return
+	}
+	version = "0.2.0-dev"
+	if bi, ok := debug.ReadBuildInfo(); ok && bi.Main.Version != "" && bi.Main.Version != "(devel)" {
+		version = bi.Main.Version
+	}
+}
 
 type anvilInfoInput struct{}
 

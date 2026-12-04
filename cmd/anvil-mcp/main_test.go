@@ -113,7 +113,7 @@ func TestAnvilInfoToolEndToEnd(t *testing.T) {
 	if err := json.Unmarshal([]byte(tc.Text), &out); err != nil {
 		t.Fatalf("unmarshal anvil_info output failed: %v\nraw: %s", err, tc.Text)
 	}
-	if out.Name != "anvil-mcp" || out.Version != "0.1.0" {
+	if out.Name != "anvil-mcp" || out.Version != version || version == "" {
 		t.Errorf("unexpected server identity: %+v", out)
 	}
 	if len(out.AllowedRoots) != 1 {
