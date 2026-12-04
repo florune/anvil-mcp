@@ -401,7 +401,7 @@ function internalHelper() {}
 	resTS, _, _ := mod.handleCodeOutline(context.Background(), nil, codeOutlineInput{Path: tsFile})
 	outTS := decodeResult[fileOutline](t, resTS)
 	tsNames := map[string]string{}
-	for _, d := range outTS.Declarations {
+	for _, d := range flattenDecls(outTS.Declarations) {
 		tsNames[d.Name] = d.Kind
 	}
 	for name, wantKind := range map[string]string{
@@ -440,14 +440,14 @@ function handleClick() {}
 `)
 	resVue, _, _ := mod.handleCodeOutline(context.Background(), nil, codeOutlineInput{Path: vueFile})
 	outVue := decodeResult[fileOutline](t, resVue)
-	if len(outVue.Declarations) != 2 {
-		t.Fatalf("Vue declarations = %+v, want 2 (Props, handleClick)", outVue.Declarations)
+	if len(flattenDecls(outVue.Declarations)) != 2 {
+		t.Fatalf("Vue declarations = %+v, want 2 (Props, handleClick)", flattenDecls(outVue.Declarations))
 	}
-	if outVue.Declarations[0].Name != "Props" || outVue.Declarations[0].StartLine != 6 {
-		t.Errorf("Vue decl[0] = %+v, want Props at line 6", outVue.Declarations[0])
+	if flattenDecls(outVue.Declarations)[0].Name != "Props" || flattenDecls(outVue.Declarations)[0].StartLine != 6 {
+		t.Errorf("Vue decl[0] = %+v, want Props at line 6", flattenDecls(outVue.Declarations)[0])
 	}
-	if outVue.Declarations[1].Name != "handleClick" || outVue.Declarations[1].StartLine != 9 {
-		t.Errorf("Vue decl[1] = %+v, want handleClick at line 9", outVue.Declarations[1])
+	if flattenDecls(outVue.Declarations)[1].Name != "handleClick" || flattenDecls(outVue.Declarations)[1].StartLine != 9 {
+		t.Errorf("Vue decl[1] = %+v, want handleClick at line 9", flattenDecls(outVue.Declarations)[1])
 	}
 
 	// Python
@@ -463,11 +463,11 @@ async def start_all():
 `)
 	resPy, _, _ := mod.handleCodeOutline(context.Background(), nil, codeOutlineInput{Path: pyFile, ExportedOnly: true})
 	outPy := decodeResult[fileOutline](t, resPy)
-	if len(outPy.Declarations) != 3 {
-		t.Fatalf("Python exported decls = %+v, want 3 (Worker, run, start_all)", outPy.Declarations)
+	if len(flattenDecls(outPy.Declarations)) != 3 {
+		t.Fatalf("Python exported decls = %+v, want 3 (Worker, run, start_all)", flattenDecls(outPy.Declarations))
 	}
-	if outPy.Declarations[1].Kind != "method" || outPy.Declarations[2].Kind != "func" {
-		t.Errorf("Python kinds unexpected: %+v", outPy.Declarations)
+	if flattenDecls(outPy.Declarations)[1].Kind != "method" || flattenDecls(outPy.Declarations)[2].Kind != "func" {
+		t.Errorf("Python kinds unexpected: %+v", flattenDecls(outPy.Declarations))
 	}
 
 	// Rust
@@ -486,10 +486,11 @@ impl Engine {
 	resRs, _, _ := mod.handleCodeOutline(context.Background(), nil, codeOutlineInput{Path: rsFile, ExportedOnly: true})
 	outRs := decodeResult[fileOutline](t, resRs)
 	rsNames := map[string]string{}
-	for _, d := range outRs.Declarations {
-		rsNames[d.Name] = d.Kind
+	for _, d := range flattenDecls(outRs.Declarations) {
+		rsNames[d.Kind+":"+d.Name] = d.Kind
 	}
-	if rsNames["Engine"] != "struct" || rsNames["Runnable"] != "trait" || rsNames["start"] != "func" {
+	if rsNames["struct:Engine"] == "" || rsNames["trait:Runnable"] == "" || (rsNames["func:start"] == "" && rsNames["method:start"] == "") ||
+		rsNames["func:private_helper"] != "" || rsNames["method:private_helper"] != "" {
 		t.Errorf("Rust exported decls unexpected: %+v", rsNames)
 	}
 	if _, hasPriv := rsNames["private_helper"]; hasPriv {
@@ -726,4 +727,15 @@ func TestUTF8SafeSignatureAndSnippetTruncation(t *testing.T) {
 	if len(snip) > maxSnippetChars || !strings.HasSuffix(snip, "...") {
 		t.Errorf("expected truncated snippet <= %d bytes ending with '...', got len=%d: %q", maxSnippetChars, len(snip), snip)
 	}
+}
+
+// flattenDecls lists nested declarations depth-first so assertions work for
+// both the flat heuristic outline and the nested syntax outline.
+func flattenDecls(ds []outlineDecl) []outlineDecl {
+	var out []outlineDecl
+	for _, d := range ds {
+		out = append(out, d)
+		out = append(out, flattenDecls(d.Children)...)
+	}
+	return out
 }

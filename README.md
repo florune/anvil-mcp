@@ -33,14 +33,14 @@ What it was tested against:
 | Area | Tool | What it replaces / does |
 | :--- | :--- | :--- |
 | Core | `anvil_info` | Version, allowed roots, the directory relative paths resolve against, exposed tools, limits. |
-| **Files** | `file_read` | `Get-Content` / `cat`. Line numbers, ranges, tail (`start_line: -50`), several files per call; auto-detects UTF-8 / BOM / UTF-16 / GBK. |
+| **Files** | `file_read` | `Get-Content` / `cat`. Line numbers, ranges, tail (`start_line: -50`), several files per call, or **exactly one function/class by name** (`symbol: "UserService.Login"`); auto-detects UTF-8 / BOM / UTF-16 / GBK. |
 | **Files** | `file_edit` | `Set-Content` / sed. Exact `old -> new` replacement (one or many edits, all-or-nothing) written back in the file's **original encoding, BOM and line endings**. When `old` is not found, the error shows the closest real text to copy. |
 | **Files** | `file_write` | `Out-File` / `New-Item`. Create or overwrite (explicit `overwrite: true`), atomic, controllable encoding/EOL. |
 | **Files** | `file_find` | `Get-ChildItem -Recurse`. Name/glob/`**` search, skips `node_modules`, `.git`, `bin`, `obj`..., sorting and paging, "did you mean" names. |
 | **Exec** | `run_command` | Typing commands into PowerShell. Program + **argument array, no shell**; GBK output decoded, colors stripped, head + tail of long output, whole process tree killed on timeout, stdin closed so prompts cannot hang. |
 | **Exec** | `proc_start` / `proc_status` / `proc_logs` / `proc_stop` | Dev servers and watchers: start in background, wait for a port or log line, read new output by cursor or regex, stop the whole tree. |
 | Code | `project_map` | Compact tree, language stats, manifests (Go, npm, Cargo, Python, Maven, Gradle, .NET, PHP, CMake), **how to build/test/run** (scripts, Makefile, CI steps) and AI instruction files to read first. |
-| Code | `code_outline` | Types/functions with line ranges (Go AST; heuristic for TS/JS/Vue/Python/Rust/Java/C#/C/C++ — tree-sitter is on the roadmap). |
+| Code | `code_outline` | Types/functions with **exact line ranges and nesting** (classes -> methods), signatures and doc comments. Go via go/ast; C, C++, C#, Java, JavaScript, TypeScript/TSX, Python, Rust, PHP and Vue via tree-sitter. `precision` tells whether a real parser or the heuristic fallback was used. |
 | Code | `code_find_symbol` | Definitions first, then references, then tests; Go hits include the enclosing function. |
 | Structured | `struct_query` | Query JSON / **JSONC** / YAML / TOML / `.env` by path; misses return available keys and the closest key name. |
 | Structured | `struct_patch` | Set/delete/append in JSON/JSONC/YAML/TOML/`.env` **editing only the target bytes** — key order, comments, quotes and indentation are preserved; several changes per call (`ops`, all or nothing). Every change is verified semantically before writing. `dry_run: true` by default. |
@@ -82,13 +82,15 @@ Fewer tools make weaker models choose better. Set `server.profile` in `config.ya
 
 ## Install
 
-Requires Go 1.24+ (developed with Go 1.26) to build. Windows is the primary target; the server also builds on Linux/macOS (Windows-only tools are stubbed).
+Windows is the primary target; the server also builds on Linux/macOS (Windows-only tools are stubbed).
 
-```bash
-go install github.com/florune/anvil-mcp/cmd/anvil-mcp@latest
-```
+| Option | Syntax engine | Notes |
+| :--- | :--- | :--- |
+| **Prebuilt exe** from [Releases](https://github.com/florune/anvil-mcp/releases) | tree-sitter | Recommended. Single exe, no runtime needed (uses the Windows 10/11 built-in UCRT). |
+| `go install github.com/florune/anvil-mcp/cmd/anvil-mcp@latest` | Go: go/ast, others: heuristic | Works without a C compiler. Check `anvil_info.syntax_engine`. |
+| `.\build.ps1` with [zig](https://ziglang.org) installed (`winget install zig.zig`) | tree-sitter | Builds the full version from source (cgo via `zig cc`). Without zig it builds the pure-Go variant. |
 
-or from source:
+From source (Go 1.24+, developed with Go 1.26):
 
 ```powershell
 git clone https://github.com/florune/anvil-mcp.git
@@ -167,6 +169,7 @@ cmd/anvil-mcp/          entrypoint, profiles, MCP roots, stdio E2E tests
 internal/config/        YAML config, defaults, ${ENV} and ~ expansion
 internal/security/      path confinement, relative-path base, "did you mean" hints
 internal/textenc/       encoding/BOM/EOL detection and byte-exact re-encoding
+internal/syntax/        declarations and symbols: go/ast + tree-sitter (cgo builds only)
 internal/procjob/       Windows Job Objects (kill whole process trees)
 internal/mcpkit/        bounded results, paging, error hints
 internal/modules/

@@ -15,6 +15,8 @@ import (
 	"strings"
 
 	"github.com/florune/anvil-mcp/internal/mcpkit"
+	"github.com/florune/anvil-mcp/internal/syntax"
+	"github.com/florune/anvil-mcp/internal/textenc"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
@@ -32,24 +34,29 @@ type codeOutlineInput struct {
 }
 
 type outlineDecl struct {
-	Kind       string   `json:"kind"`
-	Name       string   `json:"name,omitempty"`
-	Names      []string `json:"names,omitempty"`
-	Receiver   string   `json:"receiver,omitempty"`
-	TypeParams string   `json:"type_params,omitempty"`
-	Signature  string   `json:"signature,omitempty"`
-	Fields     []string `json:"fields,omitempty"`
-	Methods    []string `json:"methods,omitempty"`
-	StartLine  int      `json:"start_line"`
-	EndLine    int      `json:"end_line,omitempty"`
+	Kind       string        `json:"kind"`
+	Name       string        `json:"name,omitempty"`
+	Names      []string      `json:"names,omitempty"`
+	Receiver   string        `json:"receiver,omitempty"`
+	TypeParams string        `json:"type_params,omitempty"`
+	Signature  string        `json:"signature,omitempty"`
+	Fields     []string      `json:"fields,omitempty"`
+	Methods    []string      `json:"methods,omitempty"`
+	Doc        string        `json:"doc,omitempty"`
+	StartLine  int           `json:"start_line"`
+	EndLine    int           `json:"end_line,omitempty"`
+	Children   []outlineDecl `json:"children,omitempty"`
 }
 
 type fileOutline struct {
-	File         string        `json:"file"`
-	Language     string        `json:"language"`
-	Package      string        `json:"package,omitempty"`
-	Lines        int           `json:"lines"`
-	ParseWarning string        `json:"parse_warning,omitempty"`
+	File         string `json:"file"`
+	Language     string `json:"language"`
+	Package      string `json:"package,omitempty"`
+	Lines        int    `json:"lines"`
+	ParseWarning string `json:"parse_warning,omitempty"`
+	// Precision is "syntax" (real parser, exact ranges) or "heuristic"
+	// (line patterns; may miss multi-line declarations, no end lines).
+	Precision    string        `json:"precision"`
 	Declarations []outlineDecl `json:"declarations"`
 }
 
@@ -207,7 +214,40 @@ func (m *Module) outlineFile(absPath, displayName string, exportedOnly bool) (fi
 		return fileOutline{}, fmt.Errorf("unsupported file extension %q for code_outline", ext)
 	}
 
+	if lang := syntax.LangForExt(ext); lang != "" && syntax.Available(lang) {
+		text, _, derr := textenc.Decode(data)
+		if derr == nil {
+			if decls, err := syntax.Outline(lang, []byte(text)); err == nil {
+				return fileOutline{
+					File:         displayName,
+					Language:     languageForExt(ext),
+					Lines:        lineCount,
+					Precision:    "syntax",
+					Declarations: convertSyntaxDecls(decls, exportedOnly),
+				}, nil
+			}
+		}
+	}
 	return outlineNonGoFile(displayName, ext, string(data), lineCount, exportedOnly), nil
+}
+
+// convertSyntaxDecls maps syntax.Decl trees onto the tool's output shape.
+func convertSyntaxDecls(ds []syntax.Decl, exportedOnly bool) []outlineDecl {
+	out := []outlineDecl{}
+	for _, d := range ds {
+		if exportedOnly && !d.Exported {
+			continue
+		}
+		od := outlineDecl{Kind: d.Kind, Name: d.Name, Signature: d.Signature, Doc: d.Doc, StartLine: d.StartLine, EndLine: d.EndLine}
+		if len(d.Children) > 0 {
+			od.Children = convertSyntaxDecls(d.Children, exportedOnly)
+			if len(od.Children) == 0 {
+				od.Children = nil
+			}
+		}
+		out = append(out, od)
+	}
+	return out
 }
 
 func countLines(data []byte) int {
@@ -235,6 +275,7 @@ func outlineGoFile(absPath, displayName string, src []byte, lineCount int, expor
 		Language:     "go",
 		Package:      file.Name.Name,
 		Lines:        lineCount,
+		Precision:    "syntax",
 		Declarations: []outlineDecl{},
 	}
 	if parseErr != nil {
@@ -544,6 +585,7 @@ func outlineNonGoFile(displayName, ext, content string, lineCount int, exportedO
 		File:         displayName,
 		Language:     languageForExt(ext),
 		Lines:        lineCount,
+		Precision:    "heuristic",
 		Declarations: decls,
 	}
 }

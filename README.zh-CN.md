@@ -36,14 +36,14 @@
 | 类别 | 工具 | 替代什么 / 做什么 |
 | :--- | :--- | :--- |
 | 核心 | `anvil_info` | 版本、允许访问的根目录、相对路径的基准目录、当前暴露的工具、各项上限。 |
-| **文件** | `file_read` | 替代 `Get-Content` / `cat`。带行号，支持行范围、读末尾（`start_line: -50`）、一次读多个文件；自动识别 UTF-8 / BOM / UTF-16 / GBK。 |
+| **文件** | `file_read` | 替代 `Get-Content` / `cat`。带行号，支持行范围、读末尾（`start_line: -50`）、一次读多个文件，或**按名称只读某个函数或类**（`symbol: "UserService.Login"`）；自动识别 UTF-8 / BOM / UTF-16 / GBK。 |
 | **文件** | `file_edit` | 替代 `Set-Content` / sed。精确的 `old -> new` 替换（可一次提交多处，要么全部成功要么都不改），按**原编码、原 BOM、原换行符**写回。`old` 找不到时，报错会给出最接近的真实文本供复制。 |
 | **文件** | `file_write` | 替代 `Out-File` / `New-Item`。新建或覆盖（覆盖须显式传 `overwrite: true`），原子写入，可指定编码和换行符。 |
 | **文件** | `file_find` | 替代 `Get-ChildItem -Recurse`。按文件名、glob、`**` 查找；自动跳过 `node_modules`、`.git`、`bin`、`obj` 等目录；支持排序、分页和相似文件名提示。 |
 | **执行** | `run_command` | 替代在 PowerShell 里敲命令。程序 + **参数数组，不经过 shell**；GBK 输出自动解码，去掉颜色码，长输出保留开头和结尾；超时结束整个进程树；标准输入关闭，交互提示不会卡住。 |
 | **执行** | `proc_start` / `proc_status` / `proc_logs` / `proc_stop` | 开发服务器、watch 进程：后台启动，等待端口或日志就绪；按游标或正则读取新输出；停止时连同整个进程树一起结束。 |
 | 代码 | `project_map` | 紧凑目录树、语言统计、依赖清单（Go、npm、Cargo、Python、Maven、Gradle、.NET、PHP、CMake）、**项目怎么构建/测试/运行**（scripts、Makefile、CI 步骤），以及应先阅读的 AI 指令文件。 |
-| 代码 | `code_outline` | 类型、函数及其起止行号（Go 用语法树解析；TS/JS/Vue/Python/Rust/Java/C#/C/C++ 目前是启发式识别，tree-sitter 在路线图中）。 |
+| 代码 | `code_outline` | 类型、函数的**精确起止行号和嵌套结构**（类 -> 方法），以及签名和文档注释。Go 用 go/ast；C、C++、C#、Java、JavaScript、TypeScript/TSX、Python、Rust、PHP、Vue 用 tree-sitter。`precision` 字段标明用的是真实解析器还是启发式回退。 |
 | 代码 | `code_find_symbol` | 先列定义，再列引用，最后是测试文件；Go 的命中附带所在函数名。 |
 | 结构化 | `struct_query` | 按路径查询 JSON / **JSONC** / YAML / TOML / `.env`；查不到时返回同级可用的 key 和最接近的 key 名。 |
 | 结构化 | `struct_patch` | 在 JSON/JSONC/YAML/TOML/`.env` 中修改、删除或追加，**只改目标位置的字节**：key 顺序、注释、引号、缩进都保持不变；一次可提交多处修改（`ops`，要么全部成功要么都不改）。写入前会校验修改结果符合预期。默认 `dry_run: true`。 |
@@ -88,13 +88,15 @@
 
 ## 安装
 
-编译需要 Go 1.24+（开发环境为 Go 1.26）。主要面向 Windows，也能在 Linux/macOS 上编译（仅限 Windows 的工具会返回不支持）。
+主要面向 Windows，也能在 Linux/macOS 上编译（仅限 Windows 的工具会返回不支持）。
 
-```bash
-go install github.com/florune/anvil-mcp/cmd/anvil-mcp@latest
-```
+| 方式 | 解析引擎 | 说明 |
+| :--- | :--- | :--- |
+| 从 [Releases](https://github.com/florune/anvil-mcp/releases) **下载预编译 exe** | tree-sitter | 推荐。单个 exe，无需任何运行时（使用 Windows 10/11 自带的 UCRT）。 |
+| `go install github.com/florune/anvil-mcp/cmd/anvil-mcp@latest` | Go 用 go/ast，其他语言为启发式 | 不需要 C 编译器。可通过 `anvil_info.syntax_engine` 查看。 |
+| 装好 [zig](https://ziglang.org)（`winget install zig.zig`）后运行 `.\build.ps1` | tree-sitter | 从源码构建完整版（通过 `zig cc` 启用 cgo）。没有 zig 时构建纯 Go 版。 |
 
-或从源码构建：
+从源码构建（需要 Go 1.24+，开发环境为 Go 1.26）：
 
 ```powershell
 git clone https://github.com/florune/anvil-mcp.git
@@ -180,6 +182,7 @@ cmd/anvil-mcp/          入口、profile、MCP roots、stdio 端到端测试
 internal/config/        YAML 配置、默认值、${ENV} 与 ~ 展开
 internal/security/      路径隔离、相对路径基准、相似路径提示
 internal/textenc/       编码/BOM/换行检测与逐字节还原
+internal/syntax/        声明与符号：go/ast + tree-sitter（仅 cgo 构建）
 internal/procjob/       Windows Job Object（结束整个进程树）
 internal/mcpkit/        输出上限、分页、错误提示
 internal/modules/

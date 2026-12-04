@@ -1,14 +1,21 @@
 <#
 .SYNOPSIS
   Builds anvil-mcp.exe into .\bin with the version stamped in.
+.DESCRIPTION
+  With zig installed (winget install zig.zig), the build enables cgo and
+  includes the tree-sitter syntax engine (precise outlines/symbols for
+  C, C++, C#, Java, JS/TS, Python, Rust, PHP, Vue). Without zig it builds
+  the pure-Go variant and says so.
 .EXAMPLE
   .\build.ps1                 # version from git describe, or "dev"
-  .\build.ps1 -Version 0.2.0
-  .\build.ps1 -Test           # run vet + tests first
+  .\build.ps1 -Version 0.3.0
+  .\build.ps1 -Test           # run vet + tests first (in the same cgo mode)
+  .\build.ps1 -NoCgo          # force the pure-Go build
 #>
 param(
     [string]$Version = "",
-    [switch]$Test
+    [switch]$Test,
+    [switch]$NoCgo
 )
 $ErrorActionPreference = "Stop"
 Set-Location $PSScriptRoot
@@ -16,6 +23,26 @@ Set-Location $PSScriptRoot
 if (-not $Version) {
     $Version = (git describe --tags --always --dirty 2>$null)
     if (-not $Version) { $Version = "dev" }
+}
+
+# Locate zig for cgo (PATH first, then the winget alias directory).
+$zig = $null
+if (-not $NoCgo) {
+    $cmd = Get-Command zig -ErrorAction SilentlyContinue
+    if ($cmd) { $zig = $cmd.Source }
+    elseif (Test-Path "$env:LOCALAPPDATA\Microsoft\WinGet\Links\zig.exe") { $zig = "$env:LOCALAPPDATA\Microsoft\WinGet\Links\zig.exe" }
+}
+$ldflags = "-s -w -X main.version=$Version"
+if ($zig) {
+    $zigPath = $zig -replace '\\', '/'
+    $env:CGO_ENABLED = "1"
+    $env:CC = "$zigPath cc -target x86_64-windows-gnu"
+    $env:CXX = "$zigPath c++ -target x86_64-windows-gnu"
+    $ldflags += " -extldflags=-static"
+    Write-Host "syntax engine: tree-sitter (cgo via $zig)"
+} else {
+    $env:CGO_ENABLED = "0"
+    Write-Host "syntax engine: heuristic (zig not found or -NoCgo; install with: winget install zig.zig)"
 }
 
 if ($Test) {
@@ -42,7 +69,7 @@ if (Test-Path $out) {
         Write-Host "existing exe is in use; moved it to $aside (restart the MCP server to load the new build)"
     }
 }
-go build -trimpath -ldflags "-s -w -X main.version=$Version" -o $out ./cmd/anvil-mcp
+go build -trimpath -ldflags $ldflags -o $out ./cmd/anvil-mcp
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
 $hash = (Get-FileHash $out -Algorithm SHA256).Hash.ToLower()

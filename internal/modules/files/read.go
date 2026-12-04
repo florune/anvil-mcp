@@ -27,6 +27,7 @@ type fileReadInput struct {
 	StartLine int      `json:"start_line,omitempty" jsonschema:"1-based first line (default 1). Negative counts from the end: -50 returns the last 50 lines"`
 	EndLine   int      `json:"end_line,omitempty" jsonschema:"1-based last line, inclusive (default: start_line + max_lines - 1)"`
 	MaxLines  int      `json:"max_lines,omitempty" jsonschema:"Maximum lines returned per file (default 400, max 2000)"`
+	Symbol    string   `json:"symbol,omitempty" jsonschema:"Return exactly this function/method/class: Login, UserService.Login or Guard.Resolve (Go receiver). Needs a single path"`
 }
 
 func (m *Module) registerFileRead(s *mcp.Server) {
@@ -34,8 +35,9 @@ func (m *Module) registerFileRead(s *mcp.Server) {
 		Name: "file_read",
 		Description: "Use instead of Get-Content/cat/type. Reads text files with line numbers, auto-detecting encoding " +
 			"(UTF-8, UTF-8 BOM, UTF-16, GBK) so Chinese text never comes back garbled. Supports line ranges, tail " +
-			"(start_line: -50) and several files per call (paths). The header shows encoding, line endings, total lines and a sha " +
-			"you can pass to file_edit as expected_sha. Example: {path: \"src/app.ts\", start_line: 120, end_line: 180}.",
+			"(start_line: -50), several files per call (paths) and reading exactly one function/class by name (symbol). The header shows encoding, " +
+			"line endings, total lines and a sha you can pass to file_edit as expected_sha. " +
+			"Example: {path: \"src/app.ts\", start_line: 120, end_line: 180} or {path: \"src/user.service.ts\", symbol: \"UserService.login\"}.",
 		Annotations: mcpkit.ReadOnlyAnnotations("Read File"),
 	}, m.handleFileRead)
 }
@@ -47,6 +49,9 @@ func (m *Module) handleFileRead(_ context.Context, _ *mcp.CallToolRequest, in fi
 	}
 	if len(paths) == 0 {
 		return mcpkit.ErrorWithHints("path is required", "pass path for one file or paths for several"), nil, nil
+	}
+	if strings.TrimSpace(in.Symbol) != "" && len(paths) != 1 {
+		return mcpkit.ErrorWithHints("symbol needs exactly one path", "pass path with the file that defines the symbol (code_find_symbol finds it)"), nil, nil
 	}
 	if len(paths) > maxPathsPerRead {
 		return mcpkit.ErrorWithHints(fmt.Sprintf("too many paths (%d); at most %d per call", len(paths), maxPathsPerRead)), nil, nil
@@ -64,7 +69,7 @@ func (m *Module) handleFileRead(_ context.Context, _ *mcp.CallToolRequest, in fi
 	perFile := budget / len(paths)
 	var out strings.Builder
 	for i, p := range paths {
-		section, err := m.readOne(p, in.StartLine, in.EndLine, maxLines, perFile)
+		section, err := m.readOne(p, in.StartLine, in.EndLine, maxLines, perFile, strings.TrimSpace(in.Symbol))
 		if err != nil {
 			if len(paths) == 1 {
 				return err, nil, nil
@@ -90,7 +95,7 @@ func errorText(res *mcp.CallToolResult) string {
 }
 
 // readOne renders one file section, or returns a tool error result.
-func (m *Module) readOne(input string, startLine, endLine, maxLines, budget int) (string, *mcp.CallToolResult) {
+func (m *Module) readOne(input string, startLine, endLine, maxLines, budget int, symbol string) (string, *mcp.CallToolResult) {
 	resolved, err := m.guard.ResolveExisting(input)
 	if err != nil {
 		return "", mcpkit.ErrorWithHints(err.Error(), "use file_find to locate files by name")
@@ -112,6 +117,16 @@ func (m *Module) readOne(input string, startLine, endLine, maxLines, budget int)
 	}
 
 	lines := splitLines(text)
+	symbolNote := ""
+	if symbol != "" {
+		d, res := locateSymbol(resolved, text, symbol)
+		if res != nil {
+			return "", res
+		}
+		startLine, endLine = d.StartLine, d.EndLine
+		maxLines = min(max(maxLines, endLine-startLine+1), maxReadLinesCap)
+		symbolNote = fmt.Sprintf("[symbol %s: %s, lines %d-%d]\n", symbol, d.Kind, d.StartLine, d.EndLine)
+	}
 	total := len(lines)
 
 	from := startLine
@@ -131,6 +146,7 @@ func (m *Module) readOne(input string, startLine, endLine, maxLines, budget int)
 
 	var b strings.Builder
 	fmt.Fprintf(&b, "==> %s  [%s | %d lines | sha %s]\n", resolved, info.Label(), total, shortSHA(data))
+	b.WriteString(symbolNote)
 	if info.Lossy {
 		b.WriteString("[warning] some bytes could not be decoded and show as U+FFFD; file_edit will refuse to modify this file\n")
 	}

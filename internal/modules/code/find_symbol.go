@@ -16,6 +16,7 @@ import (
 	"sync"
 
 	"github.com/florune/anvil-mcp/internal/mcpkit"
+	"github.com/florune/anvil-mcp/internal/syntax"
 	"github.com/florune/anvil-mcp/internal/textenc"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
@@ -236,6 +237,8 @@ func (m *Module) handleCodeFindSymbol(ctx context.Context, _ *mcp.CallToolReques
 					var fh []symbolHit
 					if job.isGo {
 						fh = findGoSymbol(job.absPath, job.relPath, []byte(text), symbol, kind, in.IgnoreCase)
+					} else if sh, ok := findSyntaxSymbol(job.relPath, text, symbol, kind, in.IgnoreCase); ok {
+						fh = sh
 					} else {
 						fh = findNonGoSymbol(job.relPath, []byte(text), kind, wordRe, defRe)
 					}
@@ -591,4 +594,30 @@ func isTestFile(rel string) bool {
 		return true
 	}
 	return false
+}
+
+// findSyntaxSymbol uses the syntax engine (tree-sitter) when available for the
+// file's language: comments and strings are ignored and def/ref is exact.
+func findSyntaxSymbol(relPath, text, symbol, wantKind string, ignoreCase bool) ([]symbolHit, bool) {
+	lang := syntax.LangForPath(relPath)
+	if lang == "" || lang == "go" || !syntax.Available(lang) {
+		return nil, false
+	}
+	hits, err := syntax.FindSymbol(lang, []byte(text), symbol, ignoreCase)
+	if err != nil {
+		return nil, false
+	}
+	lines := strings.Split(strings.ReplaceAll(text, "\r\n", "\n"), "\n")
+	out := make([]symbolHit, 0, len(hits))
+	for _, h := range hits {
+		if wantKind != "all" && h.Kind != wantKind {
+			continue
+		}
+		snippet := ""
+		if h.Line >= 1 && h.Line <= len(lines) {
+			snippet = trimSnippet(strings.TrimSpace(lines[h.Line-1]))
+		}
+		out = append(out, symbolHit{File: relPath, Line: h.Line, Kind: h.Kind, In: h.In, Snippet: snippet})
+	}
+	return out, true
 }

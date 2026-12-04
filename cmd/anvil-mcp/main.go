@@ -24,6 +24,7 @@ import (
 	"github.com/florune/anvil-mcp/internal/modules/winops"
 	"github.com/florune/anvil-mcp/internal/registry"
 	"github.com/florune/anvil-mcp/internal/security"
+	"github.com/florune/anvil-mcp/internal/syntax"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
@@ -54,6 +55,7 @@ type anvilInfoOutput struct {
 	EnabledModules    []string        `json:"enabled_modules"`
 	RegisteredModules []string        `json:"registered_modules"`
 	Profile           string          `json:"profile"`
+	SyntaxEngine      string          `json:"syntax_engine" jsonschema:"tree-sitter (precise outlines for C/C++/C#/Java/JS/TS/Python/Rust/PHP/Vue) or heuristic"`
 	ExposedTools      []string        `json:"exposed_tools"`
 	Limits            anvilInfoLimits `json:"limits"`
 }
@@ -220,6 +222,7 @@ func registerInfoTool(server *mcp.Server, cfg *config.Config, guard *security.Gu
 			EnabledModules:    enabled,
 			RegisteredModules: registeredNames,
 			Profile:           cfg.Server.Profile,
+			SyntaxEngine:      syntax.Engine(),
 			ExposedTools:      *exposed,
 			Limits: anvilInfoLimits{
 				MaxOutputBytes: cfg.Security.MaxOutputBytes,
