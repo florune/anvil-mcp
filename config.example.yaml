@@ -1,0 +1,80 @@
+# anvil-mcp configuration template (safe to commit to Git)
+# Copy this file to config.yaml and customize allowed_roots for your machine.
+
+server:
+  name: "anvil-mcp"
+  # Which tools are exposed to the model:
+  #   minimal - file read/edit/find, search, outline, run_command (best for weaker models)
+  #   dev     - everyday development set (no clipboard)
+  #   full    - every tool (default)
+  profile: "full"
+  # Hide individual tools regardless of profile (anvil_info is always kept).
+  disabled_tools: []
+
+security:
+  # All file, code, search, git, and document operations are strictly confined
+  # to these root directories (symlinks escaping these roots are rejected).
+  # Leave empty to default to the current working directory.
+  allowed_roots:
+    - "./workspace"
+  # Directory that relative tool paths resolve against. Leave empty to use the
+  # server's working directory when it is inside allowed_roots (MCP clients
+  # usually start servers in the project directory), else the first root.
+  workspace_root: ""
+  # Maximum response payload size (bytes) returned by any single tool call.
+  max_output_bytes: 49152
+  # Maximum single file size (bytes) read by search / document extractors.
+  max_file_bytes: 10485760
+
+files:
+  enabled: true
+  # Default lines returned per file by file_read.
+  max_read_lines: 400
+  # Default result cap for file_find.
+  max_find_results: 100
+
+exec:
+  # run_command / proc_* execute programs, so they are opt-in.
+  enabled: false
+  # Program names (without extension) that may run; "*" allows any program.
+  # Omit to use the built-in developer allowlist (git, go, node, npm, pnpm,
+  # dotnet, cargo, python, mvn, gradle, docker, ...).
+  # allow: ["git", "go", "npm"]
+  # Allow shell: pwsh/powershell/cmd scripts (pipes, redirection).
+  allow_shell: false
+  default_timeout_seconds: 60
+  max_timeout_seconds: 600
+  # stdout+stderr returned per call; the start and the end are kept.
+  max_output_bytes: 24576
+
+code:
+  enabled: true
+  max_tree_entries: 300
+  max_symbol_hits: 100
+
+structured:
+  enabled: true
+  max_table_rows: 100
+  max_doc_bytes: 49152
+  max_zip_entries: 200
+
+search:
+  enabled: true
+  max_matches: 100
+  default_context_lines: 2
+  max_replace_files: 100
+
+git:
+  enabled: true
+  default_log_count: 10
+  max_workspace_repos: 100
+
+net:
+  enabled: true
+  # Default timeout for http_request in seconds.
+  timeout_seconds: 15
+  # Maximum HTTP response body returned (bytes).
+  max_response_bytes: 32768
+
+winops:
+  enabled: true

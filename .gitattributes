@@ -1,0 +1,8 @@
+# Source files are stored with LF; Windows checkouts may convert.
+* text=auto
+*.go text eol=lf
+*.md text eol=lf
+*.yaml text eol=lf
+*.ps1 text eol=crlf
+# Encoding/line-ending fixtures must stay byte-exact.
+**/testdata/** -text

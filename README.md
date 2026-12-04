@@ -1,0 +1,195 @@
+# anvil-mcp
+
+[中文文档](README.zh-CN.md)
+
+**A single-binary Go MCP server that gives AI coding agents on Windows dependable replacements for the things they keep getting wrong in PowerShell: reading and editing files without breaking encodings, running commands without quoting bugs, managing dev servers, surgical config edits, code navigation, Git digests and Office/PDF inspection.**
+
+Built on the official [Model Context Protocol Go SDK](https://github.com/modelcontextprotocol/go-sdk) (`stdio` transport). No Node.js, Python or other runtime required.
+
+---
+
+## Why `anvil-mcp`?
+
+On Windows, AI agents waste turns and tokens on the same failures again and again:
+
+- `Get-Content` shows GBK/UTF-16 files as garbage; `Set-Content` / `Out-File` silently rewrite files as UTF-16 or add/drop a BOM and change CRLF.
+- Commands break on quoting: `"`, `$`, `&&`, Chinese text, paths with spaces.
+- `npm run dev` never returns and blocks the agent; killing it leaves `node.exe` behind.
+- Editing `package.json` by decode + re-encode reorders every key; editing TOML drops comments.
+- Reading a 1,500-line file to find one function signature.
+
+`anvil-mcp` replaces those workflows with **25 deterministic tools** designed so that even weaker models use them correctly: every "not found" result explains why and suggests the next call, output is bounded, and writes never corrupt files.
+
+What it was tested against:
+
+- Surgical JSON/TOML patching was run against 1,617 real config files (68,687 paths, set + delete each) and verified against a decode/modify oracle.
+- Encoding round trips were checked on ~29,800 real text files (UTF-8, UTF-8 BOM, UTF-16, GBK).
+- End-to-end acceptance runs with a weak model (only a task description, no tool instructions) edited GBK and UTF-8-BOM/CRLF files byte-exactly, started and stopped a dev server, and committed a message containing `"`, `$HOME`, `&` and Chinese characters — without a single PowerShell call.
+
+---
+
+## Tools (25)
+
+| Area | Tool | What it replaces / does |
+| :--- | :--- | :--- |
+| Core | `anvil_info` | Version, allowed roots, the directory relative paths resolve against, exposed tools, limits. |
+| **Files** | `file_read` | `Get-Content` / `cat`. Line numbers, ranges, tail (`start_line: -50`), several files per call; auto-detects UTF-8 / BOM / UTF-16 / GBK. |
+| **Files** | `file_edit` | `Set-Content` / sed. Exact `old -> new` replacement (one or many edits, all-or-nothing) written back in the file's **original encoding, BOM and line endings**. When `old` is not found, the error shows the closest real text to copy. |
+| **Files** | `file_write` | `Out-File` / `New-Item`. Create or overwrite (explicit `overwrite: true`), atomic, controllable encoding/EOL. |
+| **Files** | `file_find` | `Get-ChildItem -Recurse`. Name/glob/`**` search, skips `node_modules`, `.git`, `bin`, `obj`..., sorting and paging, "did you mean" names. |
+| **Exec** | `run_command` | Typing commands into PowerShell. Program + **argument array, no shell**; GBK output decoded, colors stripped, head + tail of long output, whole process tree killed on timeout, stdin closed so prompts cannot hang. |
+| **Exec** | `proc_start` / `proc_status` / `proc_logs` / `proc_stop` | Dev servers and watchers: start in background, wait for a port or log line, read new output by cursor or regex, stop the whole tree. |
+| Code | `project_map` | Compact tree, language stats, manifest summaries, entry points. |
+| Code | `code_outline` | Types/functions with line ranges (Go AST; heuristic for TS/JS/Vue/Python/Rust/Java/C#/C/C++ — tree-sitter is on the roadmap). |
+| Code | `code_find_symbol` | Definitions and references (Go AST-accurate). |
+| Structured | `struct_query` | Query JSON / **JSONC** / YAML / TOML / `.env` by path; misses return available keys and the closest key name. |
+| Structured | `struct_patch` | Set/delete one key **editing only the target bytes** — key order, comments, quotes and indentation are preserved. Every change is verified semantically before writing. `dry_run: true` by default. |
+| Structured | `table_inspect` | `.xlsx` / `.csv` / `.tsv` with search, column projection and paging. |
+| Structured | `doc_extract` | Text from `.docx` / `.pdf`, `.zip` listing and previews. |
+| Search | `fast_search` | `Select-String` / `findstr`. Concurrent literal/regex search with globs and context. |
+| Search | `batch_replace` | Multi-file replace with diffs, `dry_run: true` by default. |
+| Git | `git_digest` | Branch, ahead/behind, staged/unstaged/untracked, diff stats and recent commits in one call. |
+| Git | `workspace_git_status` | Status of every repository under a directory. |
+| Net | `http_request` | `curl` / `Invoke-WebRequest` without quoting issues. |
+| Windows | `port_inspect` | Which process owns a port (PID, name, command line). Read-only. |
+| Windows | `port_kill` | Free a busy port: stops the listening process tree, never system processes or the server itself. |
+| Windows | `clipboard_tool` | Read clipboard text or save clipboard images. |
+
+### Profiles
+
+Fewer tools make weaker models choose better. Set `server.profile` in `config.yaml`:
+
+- `minimal` — file read/edit/write/find, search, outline, `run_command`
+- `dev` — everyday development set (everything except the clipboard)
+- `full` — everything (default)
+
+`server.disabled_tools` hides individual tools.
+
+---
+
+## Safety
+
+- **Path confinement**: every path is resolved (symlinks included) and must stay inside `security.allowed_roots`; `..` traversal, NTFS alternate data streams and dangling write symlinks are rejected.
+- **No silent corruption**: `file_edit` refuses files that cannot be re-encoded byte-for-byte; `struct_patch` refuses to write when the result does not match the intended change.
+- **Atomic writes** (temp file + sync + rename) everywhere.
+- **Command execution is opt-in** (`exec.enabled: false` by default) and limited to an allowlist of developer tools; `format`, `diskpart`, `bcdedit`, `shutdown`... are always refused, shell mode is off by default and destructive script patterns are blocked. Process trees run in a Windows Job Object and die with the server.
+- **Bounded output**: every response respects `max_output_bytes` with UTF-8-safe truncation and paging hints.
+- Logs go to stderr only; stdout carries MCP frames.
+
+---
+
+## Install
+
+Requires Go 1.24+ (developed with Go 1.26) to build. Windows is the primary target; the server also builds on Linux/macOS (Windows-only tools are stubbed).
+
+```bash
+go install github.com/florune/anvil-mcp/cmd/anvil-mcp@latest
+```
+
+or from source:
+
+```powershell
+git clone https://github.com/florune/anvil-mcp.git
+cd anvil-mcp
+.\build.ps1 -Test        # vet + tests, then bin\anvil-mcp.exe with a version stamp and sha256
+```
+
+### Configure
+
+Configuration precedence: `-config <path>` → `ANVIL_MCP_CONFIG` → `./config.yaml` → `<exe_dir>/config.yaml` → built-in defaults (current directory as the only allowed root).
+
+```powershell
+copy config.example.yaml config.yaml   # then edit allowed_roots, enable exec if wanted
+```
+
+Useful flags: `-roots "D:\projects,E:\work"` overrides `allowed_roots`; `-workspace D:\projects\app` sets the directory relative paths resolve against.
+
+Relative paths resolve against, in order: `security.workspace_root` / `-workspace` → the project root reported by the client (MCP roots, older protocol versions) → the server's working directory if it is inside an allowed root → the first allowed root. `anvil_info` shows which one is active. Absolute paths always work.
+
+---
+
+## Client Setup
+
+Replace `C:\path\to\anvil-mcp` with your build location.
+
+**Claude Code**
+
+```bash
+claude mcp add anvil-mcp -- C:\path\to\anvil-mcp\bin\anvil-mcp.exe -config C:\path\to\anvil-mcp\config.yaml
+```
+
+**Codex** (`~/.codex/config.toml`)
+
+```toml
+[mcp_servers.anvil-mcp]
+command = 'C:\path\to\anvil-mcp\bin\anvil-mcp.exe'
+args = ["-config", 'C:\path\to\anvil-mcp\config.yaml']
+```
+
+**Cursor / Antigravity** (`mcp.json` / `mcp_config.json`)
+
+```json
+{
+  "mcpServers": {
+    "anvil-mcp": {
+      "command": "C:\\path\\to\\anvil-mcp\\bin\\anvil-mcp.exe",
+      "args": ["-config", "C:\\path\\to\\anvil-mcp\\config.yaml"]
+    }
+  }
+}
+```
+
+---
+
+## Recommended Agent Rules
+
+Put this in `AGENTS.md`, `CLAUDE.md` or `.cursorrules`:
+
+```markdown
+## Prefer anvil-mcp tools (Windows)
+- Read files with `file_read` (handles GBK/UTF-16/BOM); never Get-Content/cat.
+- Change existing files with `file_edit` (keeps encoding, BOM and CRLF); create or replace whole files with `file_write`. Never write files with Set-Content/Out-File/echo >.
+- Run programs with `run_command` (arguments as an array, no shell quoting). Long-running programs: `proc_start` (wait_for_port / wait_for_log), `proc_logs`, `proc_stop`.
+- Find files with `file_find`, search text with `fast_search`, get structure with `code_outline` before reading big files.
+- Config files: `struct_query` / `struct_patch` (review the dry-run diff, then dry_run=false).
+- Git overview: `git_digest`; HTTP: `http_request`; busy port: `port_inspect` / `port_kill`.
+- Prefer absolute paths.
+```
+
+---
+
+## Development
+
+```text
+cmd/anvil-mcp/          entrypoint, profiles, MCP roots, stdio E2E tests
+internal/config/        YAML config, defaults, ${ENV} and ~ expansion
+internal/security/      path confinement, relative-path base, "did you mean" hints
+internal/textenc/       encoding/BOM/EOL detection and byte-exact re-encoding
+internal/procjob/       Windows Job Objects (kill whole process trees)
+internal/mcpkit/        bounded results, paging, error hints
+internal/modules/
+  files/                file_read, file_edit, file_write, file_find
+  execops/              run_command, proc_*
+  code/                 project_map, code_outline, code_find_symbol
+  structured/           struct_query, struct_patch (surgical JSON/JSONC/TOML/YAML), table_inspect, doc_extract
+  search/               fast_search, batch_replace
+  gitops/               git_digest, workspace_git_status
+  netops/               http_request
+  winops/               port_inspect, port_kill, clipboard_tool
+docs/ROADMAP.md         plan and acceptance log (Chinese)
+```
+
+Each module implements `registry.Module` (`Name`, `Register`, `Close`), routes paths through `security.Guard` and returns results via `mcpkit`.
+
+```powershell
+go vet ./...
+go test -count=1 ./...
+# optional real-world stress tests against a directory of your own projects:
+$env:ANVIL_REALWORLD_DIR = "D:\projects"; go test -run RealWorld -v ./internal/...
+```
+
+---
+
+## License
+
+MIT — see [LICENSE](LICENSE).

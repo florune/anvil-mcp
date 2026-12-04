@@ -1,0 +1,8 @@
+# Local runtime config & binaries
+config.yaml
+*.local.yaml
+.env
+*.exe
+bin/
+dist/
+coverage.out
