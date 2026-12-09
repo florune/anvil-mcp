@@ -46,7 +46,13 @@ func (m *Module) registerDiagnose(s *mcp.Server) {
 			"or your own) and returns only the problems as {file, line, col, severity, code, message}, errors first and de-duplicated. " +
 			"Understands go build/vet/test, tsc, eslint, dotnet/msbuild, cargo/rustc, javac/maven, pytest/Python tracebacks and gcc/clang. " +
 			"Can also parse output you already have (output). Example: {} in a Go/TS/.NET project, or {preset: \"go-test\", cwd: \"backend\"}.",
-		Annotations: &mcp.ToolAnnotations{Title: "Build Diagnostics", DestructiveHint: boolPtr(false), OpenWorldHint: boolPtr(true)},
+		Annotations: &mcp.ToolAnnotations{
+			Title:           "Build Diagnostics",
+			ReadOnlyHint:    false,
+			DestructiveHint: mcpkit.BoolPtr(false),
+			IdempotentHint:  false,
+			OpenWorldHint:   mcpkit.BoolPtr(true),
+		},
 	}, m.handleDiagnose)
 }
 

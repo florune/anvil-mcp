@@ -92,7 +92,13 @@ func (m *Module) registerPortInspect(s *mcp.Server) {
 		Name: "port_inspect",
 		Description: "Inspect local listening ports or find which process owns a specific port (PID, process name, and command line) " +
 			"in a single structured call without chaining netstat and PowerShell/tasklist commands.",
-		Annotations: mcpkit.ReadOnlyAnnotations("Inspect Local Ports"),
+		Annotations: &mcp.ToolAnnotations{
+			Title:           "Inspect Local Ports",
+			ReadOnlyHint:    true,
+			DestructiveHint: mcpkit.BoolPtr(false),
+			IdempotentHint:  true,
+			OpenWorldHint:   mcpkit.BoolPtr(false),
+		},
 	}, m.handlePortInspect)
 }
 
@@ -253,7 +259,13 @@ func (m *Module) registerClipboardTool(s *mcp.Server) {
 		Name: "clipboard_tool",
 		Description: "Inspect Windows clipboard metadata (info), read clipboard text (read_text), or save a clipboard screenshot/image " +
 			"to an allowed file path (save_image with .png, .jpg, .jpeg, or .bmp).",
-		Annotations: mcpkit.LocalWriteAnnotations("Windows Clipboard Tool"),
+		Annotations: &mcp.ToolAnnotations{
+			Title:           "Windows Clipboard Tool",
+			ReadOnlyHint:    false,
+			DestructiveHint: mcpkit.BoolPtr(false),
+			IdempotentHint:  false,
+			OpenWorldHint:   mcpkit.BoolPtr(false),
+		},
 	}, m.handleClipboardTool)
 }
 

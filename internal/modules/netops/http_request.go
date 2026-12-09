@@ -83,7 +83,13 @@ func (m *Module) registerHTTPRequest(s *mcp.Server) {
 		Description: "Use instead of curl/Invoke-WebRequest (no quoting problems). HTTP/HTTPS requests with method, headers, body, redirect control and timeout; " +
 			"JSON responses are pretty-printed and large bodies truncated, or saved to a file with save_to. By default only localhost and private-network " +
 			"addresses are reachable; other hosts must be listed in net.allow_hosts. Example: {url: \"http://localhost:8080/api/health\"}.",
-		Annotations: mcpkit.NetworkAnnotations("HTTP Request"),
+		Annotations: &mcp.ToolAnnotations{
+			Title:           "HTTP Request",
+			ReadOnlyHint:    false,
+			DestructiveHint: mcpkit.BoolPtr(false),
+			IdempotentHint:  false,
+			OpenWorldHint:   mcpkit.BoolPtr(true),
+		},
 	}, m.handleHTTPRequest)
 }
 

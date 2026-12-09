@@ -80,7 +80,13 @@ func (m *Module) registerWorkspaceGitStatus(s *mcp.Server) {
 		Name: "workspace_git_status",
 		Description: "Concurrently inspect all git repositories under a workspace directory (branch, ahead/behind, staged/unstaged/untracked counts, " +
 			"dirty status, and latest commit subject). Use dirty_only=true to quickly find repos with uncommitted work.",
-		Annotations: mcpkit.ReadOnlyAnnotations("Workspace Git Status"),
+		Annotations: &mcp.ToolAnnotations{
+			Title:           "Workspace Git Status",
+			ReadOnlyHint:    true,
+			DestructiveHint: mcpkit.BoolPtr(false),
+			IdempotentHint:  true,
+			OpenWorldHint:   mcpkit.BoolPtr(false),
+		},
 	}, m.handleWorkspaceGitStatus)
 }
 

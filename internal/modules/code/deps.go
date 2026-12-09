@@ -58,7 +58,13 @@ func (m *Module) registerCodeDeps(s *mcp.Server) {
 		Description: "Impact analysis before changing a file: lists what it imports (resolved to project files where possible, external packages flagged) " +
 			"and which project files import it. Supports Go, TS/JS/Vue (relative paths, index files, @/ alias), Python, C/C++ (#include), and C#/Java by " +
 			"namespace/package (approximate). Example: {path: \"src/api/user.ts\"} or {path: \"internal/auth/token.go\", direction: \"importers\"}.",
-		Annotations: mcpkit.ReadOnlyAnnotations("Code Dependencies"),
+		Annotations: &mcp.ToolAnnotations{
+			Title:           "Code Dependencies",
+			ReadOnlyHint:    true,
+			DestructiveHint: mcpkit.BoolPtr(false),
+			IdempotentHint:  true,
+			OpenWorldHint:   mcpkit.BoolPtr(false),
+		},
 	}, m.handleCodeDeps)
 }
 

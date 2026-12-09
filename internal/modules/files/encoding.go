@@ -55,7 +55,13 @@ func (m *Module) registerEncodingTool(s *mcp.Server) {
 			"or repair files that PowerShell rewrote as UTF-16. detect lists every file's encoding with a summary; convert rewrites to the target " +
 			"encoding/eol (dry run by default) and refuses files whose bytes cannot be decoded losslessly. " +
 			"Example: {path: \"src\", glob: \"*.cs\"} or {path: \"src\", glob: \"*.cs\", action: \"convert\", encoding: \"utf-8-bom\", eol: \"crlf\"}.",
-		Annotations: mcpkit.LocalWriteAnnotations("Encoding Tool"),
+		Annotations: &mcp.ToolAnnotations{
+			Title:           "Encoding Tool",
+			ReadOnlyHint:    false,
+			DestructiveHint: mcpkit.BoolPtr(false),
+			IdempotentHint:  false,
+			OpenWorldHint:   mcpkit.BoolPtr(false),
+		},
 	}, m.handleEncodingTool)
 }
 

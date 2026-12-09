@@ -40,11 +40,15 @@ func (m *Module) registerFileOps(s *mcp.Server) {
 			"Creates directories, moves/renames (across drives too), copies files or whole directories, and deletes - by default to the Recycle Bin " +
 			"so it can be undone (permanent: true to really delete). Paths stay inside allowed roots; a root itself can never be deleted or moved. " +
 			"Example: {action: \"move\", path: \"src/old.ts\", to: \"src/utils/new.ts\"}.",
-		Annotations: &mcp.ToolAnnotations{Title: "File Operations", DestructiveHint: boolPtr(true)},
+		Annotations: &mcp.ToolAnnotations{
+			Title:           "File Operations",
+			ReadOnlyHint:    false,
+			DestructiveHint: mcpkit.BoolPtr(true),
+			IdempotentHint:  false,
+			OpenWorldHint:   mcpkit.BoolPtr(false),
+		},
 	}, m.handleFileOps)
 }
-
-func boolPtr(v bool) *bool { return &v }
 
 func (m *Module) handleFileOps(_ context.Context, _ *mcp.CallToolRequest, in fileOpsInput) (*mcp.CallToolResult, any, error) {
 	action := strings.ToLower(strings.TrimSpace(in.Action))

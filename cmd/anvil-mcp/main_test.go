@@ -220,3 +220,90 @@ func TestStdioTransportEndToEnd(t *testing.T) {
 		t.Errorf("expected startup logs on stderr, got %q", stderrBuf.String())
 	}
 }
+
+func TestAllToolsDeclareAllFourAnnotationHints(t *testing.T) {
+	root := t.TempDir()
+	cfg := config.Default()
+	cfg.Security.AllowedRoots = []string{root}
+	cfg.Exec.Enabled = true
+	cfg.Server.Profile = "full"
+
+	guard, err := security.NewGuard(cfg.Security.AllowedRoots)
+	if err != nil {
+		t.Fatalf("NewGuard failed: %v", err)
+	}
+
+	modules := buildModules(cfg, guard)
+	defer func() {
+		var buf bytes.Buffer
+		closeModules(log.New(&buf, "", 0), modules)
+	}()
+
+	server, err := newServer(cfg, guard, modules)
+	if err != nil {
+		t.Fatalf("newServer failed: %v", err)
+	}
+
+	serverTransport, clientTransport := mcp.NewInMemoryTransports()
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+
+	serverSession, err := server.Connect(ctx, serverTransport, nil)
+	if err != nil {
+		t.Fatalf("server.Connect failed: %v", err)
+	}
+	defer serverSession.Close()
+
+	client := mcp.NewClient(&mcp.Implementation{Name: "annotations-test-client", Version: "0.0.1"}, nil)
+	clientSession, err := client.Connect(ctx, clientTransport, nil)
+	if err != nil {
+		t.Fatalf("client.Connect failed: %v", err)
+	}
+	defer clientSession.Close()
+
+	listRes, err := clientSession.ListTools(ctx, &mcp.ListToolsParams{})
+	if err != nil {
+		t.Fatalf("ListTools failed: %v", err)
+	}
+	if len(listRes.Tools) != 34 {
+		t.Fatalf("expected 34 tools, got %d", len(listRes.Tools))
+	}
+
+	requiredHints := []string{"readOnlyHint", "destructiveHint", "idempotentHint", "openWorldHint"}
+	for _, tool := range listRes.Tools {
+		if tool.Annotations == nil {
+			t.Errorf("tool %q has nil Annotations", tool.Name)
+			continue
+		}
+		if tool.Annotations.Title == "" {
+			t.Errorf("tool %q has empty Annotations.Title", tool.Name)
+		}
+		if tool.Annotations.DestructiveHint == nil {
+			t.Errorf("tool %q has nil DestructiveHint", tool.Name)
+		}
+		if tool.Annotations.OpenWorldHint == nil {
+			t.Errorf("tool %q has nil OpenWorldHint", tool.Name)
+		}
+
+		raw, err := json.Marshal(tool.Annotations)
+		if err != nil {
+			t.Errorf("tool %q marshal Annotations failed: %v", tool.Name, err)
+			continue
+		}
+		var m map[string]any
+		if err := json.Unmarshal(raw, &m); err != nil {
+			t.Errorf("tool %q unmarshal Annotations JSON failed: %v", tool.Name, err)
+			continue
+		}
+		for _, key := range requiredHints {
+			val, ok := m[key]
+			if !ok {
+				t.Errorf("tool %q missing JSON hint %q in %s", tool.Name, key, string(raw))
+				continue
+			}
+			if _, isBool := val.(bool); !isBool {
+				t.Errorf("tool %q hint %q = %T (%v), want bool", tool.Name, key, val, val)
+			}
+		}
+	}
+}

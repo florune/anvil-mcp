@@ -35,14 +35,12 @@ func (m *Module) registerRunCommand(s *mcp.Server) {
 		Annotations: &mcp.ToolAnnotations{
 			Title:           "Run Command",
 			ReadOnlyHint:    false,
-			DestructiveHint: boolPtr(true),
+			DestructiveHint: mcpkit.BoolPtr(true),
 			IdempotentHint:  false,
-			OpenWorldHint:   boolPtr(true),
+			OpenWorldHint:   mcpkit.BoolPtr(true),
 		},
 	}, m.handleRun)
 }
-
-func boolPtr(v bool) *bool { return &v }
 
 func (m *Module) handleRun(ctx context.Context, _ *mcp.CallToolRequest, in runInput) (*mcp.CallToolResult, any, error) {
 	cwd, res := m.resolveCwd(in.Cwd)

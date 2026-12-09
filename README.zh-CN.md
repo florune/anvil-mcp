@@ -1,5 +1,7 @@
 # anvil-mcp
 
+[![M8ven Score](https://m8ven.ai/badge/mcp/florune-anvil-mcp-9ymyyj?v=3db782155673ed9e8ed742360ff54677)](https://m8ven.ai/mcp/florune-anvil-mcp-9ymyyj?s=readme)
+
 [English](README.md)
 
 **单个 exe、无运行时依赖的 Go MCP 服务器。为 Windows 上的 AI 编程助手提供 PowerShell 里最容易出错那些操作的可靠替代：不破坏编码地读写文件、不踩引号坑地执行命令、管理开发服务器、精确修改配置、代码导航、Git 摘要，以及 Office/PDF 解析。**

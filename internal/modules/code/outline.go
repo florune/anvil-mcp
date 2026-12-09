@@ -73,7 +73,13 @@ func (m *Module) registerCodeOutline(s *mcp.Server) {
 		Description: "Call this FIRST before reading code files >200 lines to inspect types, structs, interfaces, functions, " +
 			"methods, and exact line ranges while saving tokens. Uses Go AST for .go files (exact start..end lines, fields, generics) " +
 			"and fast structural extraction for TS/JS/Vue/Python/Rust/Java/C#/C/C++. Accepts a single file or a directory (non-recursive).",
-		Annotations: mcpkit.ReadOnlyAnnotations("Code Outline"),
+		Annotations: &mcp.ToolAnnotations{
+			Title:           "Code Outline",
+			ReadOnlyHint:    true,
+			DestructiveHint: mcpkit.BoolPtr(false),
+			IdempotentHint:  true,
+			OpenWorldHint:   mcpkit.BoolPtr(false),
+		},
 	}, m.handleCodeOutline)
 }
 

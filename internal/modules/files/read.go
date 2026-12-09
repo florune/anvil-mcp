@@ -38,7 +38,13 @@ func (m *Module) registerFileRead(s *mcp.Server) {
 			"(start_line: -50), several files per call (paths) and reading exactly one function/class by name (symbol). The header shows encoding, " +
 			"line endings, total lines and a sha you can pass to file_edit as expected_sha. " +
 			"Example: {path: \"src/app.ts\", start_line: 120, end_line: 180} or {path: \"src/user.service.ts\", symbol: \"UserService.login\"}.",
-		Annotations: mcpkit.ReadOnlyAnnotations("Read File"),
+		Annotations: &mcp.ToolAnnotations{
+			Title:           "Read File",
+			ReadOnlyHint:    true,
+			DestructiveHint: mcpkit.BoolPtr(false),
+			IdempotentHint:  true,
+			OpenWorldHint:   mcpkit.BoolPtr(false),
+		},
 	}, m.handleFileRead)
 }
 

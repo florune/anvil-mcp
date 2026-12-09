@@ -53,7 +53,13 @@ func (m *Module) registerFileEdit(s *mcp.Server) {
 			"(or set replace_all); \\n in old/new matches CRLF files too. Several edits can be sent at once via edits[]; all apply or none. " +
 			"Writes immediately and returns a diff (dry_run=true to preview). If old is not found, the error shows the closest actual text to copy. " +
 			"Example: {path: \"main.go\", old: \"port := 8080\", new: \"port := 9090\"}.",
-		Annotations: mcpkit.LocalWriteAnnotations("Edit File"),
+		Annotations: &mcp.ToolAnnotations{
+			Title:           "Edit File",
+			ReadOnlyHint:    false,
+			DestructiveHint: mcpkit.BoolPtr(false),
+			IdempotentHint:  false,
+			OpenWorldHint:   mcpkit.BoolPtr(false),
+		},
 	}, m.handleFileEdit)
 }
 

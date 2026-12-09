@@ -53,7 +53,13 @@ func (m *Module) registerFileFind(s *mcp.Server) {
 		Description: "Use instead of Get-ChildItem -Recurse/dir /s/find to locate files or directories by name. Skips node_modules, .git, " +
 			"vendor, dist, bin, obj and other noise by default; supports ** globs, plain-text name search, sorting by mtime/size and paging. " +
 			"Example: {pattern: \"*Dialog*.cs\"} or {pattern: \"src/**/*.vue\", sort: \"mtime\"}.",
-		Annotations: mcpkit.ReadOnlyAnnotations("Find Files"),
+		Annotations: &mcp.ToolAnnotations{
+			Title:           "Find Files",
+			ReadOnlyHint:    true,
+			DestructiveHint: mcpkit.BoolPtr(false),
+			IdempotentHint:  true,
+			OpenWorldHint:   mcpkit.BoolPtr(false),
+		},
 	}, m.handleFileFind)
 }
 

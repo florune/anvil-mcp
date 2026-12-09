@@ -68,7 +68,13 @@ func (m *Module) registerEnvInspect(s *mcp.Server) {
 		Description: "Use instead of running where/node -v/$env:PATH one by one. One call reports OS, ANSI code page (936 = GBK), which toolchains " +
 			"are installed with their path and version, PATH entries flagged as missing or duplicated, every PATH match of chosen commands " +
 			"(which, to spot shadowed copies) and development environment variables (proxy credentials masked). Example: {which: [\"python\"]}.",
-		Annotations: mcpkit.ReadOnlyAnnotations("Inspect Dev Environment"),
+		Annotations: &mcp.ToolAnnotations{
+			Title:           "Inspect Dev Environment",
+			ReadOnlyHint:    true,
+			DestructiveHint: mcpkit.BoolPtr(false),
+			IdempotentHint:  true,
+			OpenWorldHint:   mcpkit.BoolPtr(false),
+		},
 	}, m.handleEnvInspect)
 }
 

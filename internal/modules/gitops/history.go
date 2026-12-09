@@ -88,25 +88,49 @@ func (m *Module) registerHistoryTools(s *mcp.Server) {
 		Description: "Use instead of `git diff` in a shell. Shows unstaged, staged (staged: true) or branch (base_ref: main) changes as a per-file summary " +
 			"plus patches with a per-file size budget, so one huge file cannot flood the context. Flags files whose only change is CRLF/LF " +
 			"and mentions untracked files the diff does not include. Example: {path: \"src/app.ts\"} or {base_ref: \"origin/main\", stat_only: true}.",
-		Annotations: mcpkit.ReadOnlyAnnotations("Git Diff"),
+		Annotations: &mcp.ToolAnnotations{
+			Title:           "Git Diff",
+			ReadOnlyHint:    true,
+			DestructiveHint: mcpkit.BoolPtr(false),
+			IdempotentHint:  true,
+			OpenWorldHint:   mcpkit.BoolPtr(false),
+		},
 	}, m.handleGitDiff)
 	mcp.AddTool(s, &mcp.Tool{
 		Name: "git_log",
 		Description: "Use instead of `git log` in a shell. Commit history filtered by path, author, date range, message text or revision range, " +
 			"optionally with the files each commit changed. Example: {path: \"src/auth\", since: \"2 weeks ago\", with_files: true}.",
-		Annotations: mcpkit.ReadOnlyAnnotations("Git Log"),
+		Annotations: &mcp.ToolAnnotations{
+			Title:           "Git Log",
+			ReadOnlyHint:    true,
+			DestructiveHint: mcpkit.BoolPtr(false),
+			IdempotentHint:  true,
+			OpenWorldHint:   mcpkit.BoolPtr(false),
+		},
 	}, m.handleGitLog)
 	mcp.AddTool(s, &mcp.Tool{
 		Name: "git_blame",
 		Description: "Use instead of `git blame`. Who last changed each line of a file range and in which commit, with consecutive lines from the same commit merged. " +
 			"Example: {path: \"src/login.ts\", start_line: 40, end_line: 80}.",
-		Annotations: mcpkit.ReadOnlyAnnotations("Git Blame"),
+		Annotations: &mcp.ToolAnnotations{
+			Title:           "Git Blame",
+			ReadOnlyHint:    true,
+			DestructiveHint: mcpkit.BoolPtr(false),
+			IdempotentHint:  true,
+			OpenWorldHint:   mcpkit.BoolPtr(false),
+		},
 	}, m.handleGitBlame)
 	mcp.AddTool(s, &mcp.Tool{
 		Name: "git_show",
 		Description: "Use instead of `git show`. One commit's hash, author, date, full message, changed files and (optionally budgeted) patch. " +
 			"Example: {commit: \"a1b2c3d\"} or {commit: \"HEAD~2\", stat_only: true}.",
-		Annotations: mcpkit.ReadOnlyAnnotations("Git Show"),
+		Annotations: &mcp.ToolAnnotations{
+			Title:           "Git Show",
+			ReadOnlyHint:    true,
+			DestructiveHint: mcpkit.BoolPtr(false),
+			IdempotentHint:  true,
+			OpenWorldHint:   mcpkit.BoolPtr(false),
+		},
 	}, m.handleGitShow)
 }
 

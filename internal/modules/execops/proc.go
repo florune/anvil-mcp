@@ -263,30 +263,53 @@ type procLogsInput struct {
 }
 
 func (m *Module) registerProcTools(s *mcp.Server) {
-	write := &mcp.ToolAnnotations{Title: "Start Background Process", DestructiveHint: boolPtr(true), OpenWorldHint: boolPtr(true)}
 	mcp.AddTool(s, &mcp.Tool{
 		Name: "proc_start",
 		Description: "Use instead of Start-Process or a run_command that never returns (npm run dev, go run ., dotnet watch, python -m http.server). " +
 			"Starts a long-running program in the background, optionally waits until a port is listening or a log line matches, and returns its id plus the first output. " +
 			"Read more output with proc_logs, stop it with proc_stop. Processes are killed when the MCP server exits. " +
 			"Example: {command: \"npm\", args: [\"run\", \"dev\"], cwd: \"web\", wait_for_port: 5173}.",
-		Annotations: write,
+		Annotations: &mcp.ToolAnnotations{
+			Title:           "Start Background Process",
+			ReadOnlyHint:    false,
+			DestructiveHint: mcpkit.BoolPtr(true),
+			IdempotentHint:  false,
+			OpenWorldHint:   mcpkit.BoolPtr(true),
+		},
 	}, m.handleProcStart)
 	mcp.AddTool(s, &mcp.Tool{
 		Name:        "proc_status",
 		Description: "List background processes started with proc_start: id, pid, running/exited state, exit code, uptime and command.",
-		Annotations: mcpkit.ReadOnlyAnnotations("Background Process Status"),
+		Annotations: &mcp.ToolAnnotations{
+			Title:           "Background Process Status",
+			ReadOnlyHint:    true,
+			DestructiveHint: mcpkit.BoolPtr(false),
+			IdempotentHint:  true,
+			OpenWorldHint:   mcpkit.BoolPtr(false),
+		},
 	}, m.handleProcStatus)
 	mcp.AddTool(s, &mcp.Tool{
 		Name: "proc_logs",
 		Description: "Read output of a background process started with proc_start: last N lines, only new lines since a cursor, or lines matching a regex " +
 			"(e.g. grep: 'error|warn'). Output is decoded to UTF-8 with colors stripped. Example: {id: \"web\", since: 120}.",
-		Annotations: mcpkit.ReadOnlyAnnotations("Background Process Logs"),
+		Annotations: &mcp.ToolAnnotations{
+			Title:           "Background Process Logs",
+			ReadOnlyHint:    true,
+			DestructiveHint: mcpkit.BoolPtr(false),
+			IdempotentHint:  true,
+			OpenWorldHint:   mcpkit.BoolPtr(false),
+		},
 	}, m.handleProcLogs)
 	mcp.AddTool(s, &mcp.Tool{
 		Name:        "proc_stop",
 		Description: "Stop a background process started with proc_start, including every child process it spawned (id or 'all'). Returns the final state and last output lines.",
-		Annotations: &mcp.ToolAnnotations{Title: "Stop Background Process", DestructiveHint: boolPtr(true), IdempotentHint: true},
+		Annotations: &mcp.ToolAnnotations{
+			Title:           "Stop Background Process",
+			ReadOnlyHint:    false,
+			DestructiveHint: mcpkit.BoolPtr(true),
+			IdempotentHint:  true,
+			OpenWorldHint:   mcpkit.BoolPtr(false),
+		},
 	}, m.handleProcStop)
 }
 

@@ -62,7 +62,13 @@ func (m *Module) registerBatchReplace(s *mcp.Server) {
 		Description: "Safely find and replace text or regex across multiple files with per-file unified diff previews, " +
 			"CRLF/LF preservation, symlink skipping, and atomic writes. Defaults to dry_run=true and case_sensitive=true; " +
 			"explicitly pass dry_run=false after reviewing the preview to apply changes.",
-		Annotations: mcpkit.LocalWriteAnnotations("Safe Batch Replace"),
+		Annotations: &mcp.ToolAnnotations{
+			Title:           "Safe Batch Replace",
+			ReadOnlyHint:    false,
+			DestructiveHint: mcpkit.BoolPtr(false),
+			IdempotentHint:  false,
+			OpenWorldHint:   mcpkit.BoolPtr(false),
+		},
 	}, m.handleBatchReplace)
 }
 

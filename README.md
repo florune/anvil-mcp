@@ -1,5 +1,7 @@
 # anvil-mcp
 
+[![M8ven Score](https://m8ven.ai/badge/mcp/florune-anvil-mcp-9ymyyj?v=3db782155673ed9e8ed742360ff54677)](https://m8ven.ai/mcp/florune-anvil-mcp-9ymyyj?s=readme)
+
 [中文文档](README.zh-CN.md)
 
 **A single-binary Go MCP server that gives AI coding agents on Windows dependable replacements for the things they keep getting wrong in PowerShell: reading and editing files without breaking encodings, running commands without quoting bugs, managing dev servers, surgical config edits, code navigation, Git digests and Office/PDF inspection.**

@@ -59,7 +59,13 @@ func (m *Module) registerDocExtract(s *mcp.Server) {
 		Name: "doc_extract",
 		Description: "Extract readable text from Word (.docx) and PDF (.pdf) documents, or list/preview entries inside ZIP (.zip) archives " +
 			"in pure Go with strict decompression caps and panic protection. Avoids shelling out to Python/PowerShell document scripts.",
-		Annotations: mcpkit.ReadOnlyAnnotations("Extract Document or Archive"),
+		Annotations: &mcp.ToolAnnotations{
+			Title:           "Extract Document or Archive",
+			ReadOnlyHint:    true,
+			DestructiveHint: mcpkit.BoolPtr(false),
+			IdempotentHint:  true,
+			OpenWorldHint:   mcpkit.BoolPtr(false),
+		},
 	}, m.handleDocExtract)
 }
 

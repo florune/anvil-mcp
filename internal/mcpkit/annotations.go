@@ -2,7 +2,8 @@ package mcpkit
 
 import "github.com/modelcontextprotocol/go-sdk/mcp"
 
-func boolPtr(v bool) *bool { return &v }
+// BoolPtr returns a pointer to v for optional MCP annotation hint fields.
+func BoolPtr(v bool) *bool { return &v }
 
 // ReadOnlyAnnotations marks a strictly read-only, closed-world local tool
 // so MCP clients (such as Codex, Claude Code, and Cursor) can safely auto-approve it.
@@ -10,9 +11,9 @@ func ReadOnlyAnnotations(title string) *mcp.ToolAnnotations {
 	return &mcp.ToolAnnotations{
 		Title:           title,
 		ReadOnlyHint:    true,
-		DestructiveHint: boolPtr(false),
+		DestructiveHint: BoolPtr(false),
 		IdempotentHint:  true,
-		OpenWorldHint:   boolPtr(false),
+		OpenWorldHint:   BoolPtr(false),
 	}
 }
 
@@ -22,9 +23,9 @@ func LocalWriteAnnotations(title string) *mcp.ToolAnnotations {
 	return &mcp.ToolAnnotations{
 		Title:           title,
 		ReadOnlyHint:    false,
-		DestructiveHint: boolPtr(false),
+		DestructiveHint: BoolPtr(false),
 		IdempotentHint:  false,
-		OpenWorldHint:   boolPtr(false),
+		OpenWorldHint:   BoolPtr(false),
 	}
 }
 
@@ -33,8 +34,8 @@ func NetworkAnnotations(title string) *mcp.ToolAnnotations {
 	return &mcp.ToolAnnotations{
 		Title:           title,
 		ReadOnlyHint:    false,
-		DestructiveHint: boolPtr(false),
+		DestructiveHint: BoolPtr(false),
 		IdempotentHint:  false,
-		OpenWorldHint:   boolPtr(true),
+		OpenWorldHint:   BoolPtr(true),
 	}
 }

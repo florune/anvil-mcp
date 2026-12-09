@@ -64,7 +64,13 @@ func (m *Module) registerStructQuery(s *mcp.Server) {
 		Name: "struct_query",
 		Description: "Prefer this over reading entire config files or running PowerShell/Python/jq/yq one-liners. " +
 			"Queries JSON, YAML, TOML, and .env files using dot/bracket paths (e.g. server.port, items[0].name, mcpServers.*, [\"a.b\"].c).",
-		Annotations: mcpkit.ReadOnlyAnnotations("Query Structured Config"),
+		Annotations: &mcp.ToolAnnotations{
+			Title:           "Query Structured Config",
+			ReadOnlyHint:    true,
+			DestructiveHint: mcpkit.BoolPtr(false),
+			IdempotentHint:  true,
+			OpenWorldHint:   mcpkit.BoolPtr(false),
+		},
 	}, m.handleStructQuery)
 }
 
@@ -75,7 +81,13 @@ func (m *Module) registerStructPatch(s *mcp.Server) {
 			"by editing only the target bytes, so key order, indentation, comments and quotes stay untouched and the diff is minimal. Missing parent keys are created; " +
 			"several changes go in one call via ops (all or nothing). Defaults to dry_run=true (returns a diff only); call again with dry_run=false to write. " +
 			"Example: {path: \"package.json\", query: \"scripts.build\", value: \"vite build\"} or {path: \".env\", ops: [{op: \"set\", path: \"PORT\", value: \"9090\"}]}.",
-		Annotations: mcpkit.LocalWriteAnnotations("Patch Structured Config"),
+		Annotations: &mcp.ToolAnnotations{
+			Title:           "Patch Structured Config",
+			ReadOnlyHint:    false,
+			DestructiveHint: mcpkit.BoolPtr(false),
+			IdempotentHint:  false,
+			OpenWorldHint:   mcpkit.BoolPtr(false),
+		},
 	}, m.handleStructPatch)
 }
 

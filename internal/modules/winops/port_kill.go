@@ -49,11 +49,15 @@ func (m *Module) registerPortKill(s *mcp.Server) {
 		Description: "Use instead of netstat + taskkill/Stop-Process when a port is already in use (\"address already in use\", EADDRINUSE). " +
 			"Finds the process listening on the port and stops it together with its child processes, then confirms the port is free. " +
 			"System processes (System, svchost, lsass, ...) are never touched. Run port_inspect first if you need to see what owns the port. Example: {port: 8080}.",
-		Annotations: &mcp.ToolAnnotations{Title: "Free a Port", DestructiveHint: boolPtr(true), IdempotentHint: true},
+		Annotations: &mcp.ToolAnnotations{
+			Title:           "Free a Port",
+			ReadOnlyHint:    false,
+			DestructiveHint: mcpkit.BoolPtr(true),
+			IdempotentHint:  true,
+			OpenWorldHint:   mcpkit.BoolPtr(false),
+		},
 	}, m.handlePortKill)
 }
-
-func boolPtr(v bool) *bool { return &v }
 
 func (m *Module) handlePortKill(ctx context.Context, _ *mcp.CallToolRequest, in portKillInput) (*mcp.CallToolResult, any, error) {
 	if runtime.GOOS != "windows" {

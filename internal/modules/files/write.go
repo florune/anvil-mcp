@@ -44,7 +44,13 @@ func (m *Module) registerFileWrite(s *mcp.Server) {
 			"Writes atomically, creates parent directories, and controls encoding/BOM/line endings explicitly (defaults: new files UTF-8 without BOM; " +
 			"existing files keep their encoding and line endings). Overwriting an existing file requires overwrite: true. " +
 			"For small changes to an existing file prefer file_edit. Example: {path: \"docs/notes.md\", content: \"# Notes\\n\"}.",
-		Annotations: mcpkit.LocalWriteAnnotations("Write File"),
+		Annotations: &mcp.ToolAnnotations{
+			Title:           "Write File",
+			ReadOnlyHint:    false,
+			DestructiveHint: mcpkit.BoolPtr(false),
+			IdempotentHint:  false,
+			OpenWorldHint:   mcpkit.BoolPtr(false),
+		},
 	}, m.handleFileWrite)
 }
 

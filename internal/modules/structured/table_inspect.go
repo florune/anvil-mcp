@@ -46,7 +46,13 @@ func (m *Module) registerTableInspect(s *mcp.Server) {
 		Name: "table_inspect",
 		Description: "Inspect Excel (.xlsx), CSV (.csv), and TSV (.tsv) files directly without writing Python/pandas scripts. " +
 			"Supports sheet selection, UTF-8 BOM handling, case-insensitive row search, column projection, and offset/limit pagination.",
-		Annotations: mcpkit.ReadOnlyAnnotations("Inspect Spreadsheet/CSV Table"),
+		Annotations: &mcp.ToolAnnotations{
+			Title:           "Inspect Spreadsheet/CSV Table",
+			ReadOnlyHint:    true,
+			DestructiveHint: mcpkit.BoolPtr(false),
+			IdempotentHint:  true,
+			OpenWorldHint:   mcpkit.BoolPtr(false),
+		},
 	}, m.handleTableInspect)
 }
 

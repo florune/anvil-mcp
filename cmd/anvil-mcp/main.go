@@ -210,7 +210,13 @@ func registerInfoTool(server *mcp.Server, cfg *config.Config, guard *security.Gu
 		Name: "anvil_info",
 		Description: "Return anvil-mcp server version, active allowed root directories, " +
 			"enabled modules, and payload limits. Use this to verify workspace access and configuration.",
-		Annotations: mcpkit.ReadOnlyAnnotations("Anvil MCP Server Info"),
+		Annotations: &mcp.ToolAnnotations{
+			Title:           "Anvil MCP Server Info",
+			ReadOnlyHint:    true,
+			DestructiveHint: mcpkit.BoolPtr(false),
+			IdempotentHint:  true,
+			OpenWorldHint:   mcpkit.BoolPtr(false),
+		},
 	}, func(_ context.Context, _ *mcp.CallToolRequest, _ anvilInfoInput) (*mcp.CallToolResult, any, error) {
 		info := anvilInfoOutput{
 			Name:              cfg.Server.Name,

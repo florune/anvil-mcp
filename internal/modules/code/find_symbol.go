@@ -64,7 +64,13 @@ func (m *Module) registerCodeFindSymbol(s *mcp.Server) {
 		Description: "Use instead of grepping for a function/type name. Finds definitions and references of an exact identifier across a directory: " +
 			"definitions first, then references in source files, then tests. Go uses the AST (ignores comments/strings, exact def vs ref, " +
 			"reports the enclosing function); other languages use whole-word scanning. Example: {symbol: \"handleLogin\", kind: \"def\"}.",
-		Annotations: mcpkit.ReadOnlyAnnotations("Find Code Symbol"),
+		Annotations: &mcp.ToolAnnotations{
+			Title:           "Find Code Symbol",
+			ReadOnlyHint:    true,
+			DestructiveHint: mcpkit.BoolPtr(false),
+			IdempotentHint:  true,
+			OpenWorldHint:   mcpkit.BoolPtr(false),
+		},
 	}, m.handleCodeFindSymbol)
 }
 

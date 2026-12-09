@@ -76,7 +76,13 @@ func (m *Module) registerFastSearch(s *mcp.Server) {
 			"grouped by file. Searches GBK/UTF-16 files correctly, skips node_modules/.git/bin/obj and binaries, supports several queries at once, " +
 			"glob/exclude filters and output modes (lines, files, count). When nothing matches it explains why (unescaped regex characters, case, globs). " +
 			"Example: {query: \"TODO\", glob: \"*.go\", output: \"files\"}.",
-		Annotations: mcpkit.ReadOnlyAnnotations("Fast Concurrent Search"),
+		Annotations: &mcp.ToolAnnotations{
+			Title:           "Fast Concurrent Search",
+			ReadOnlyHint:    true,
+			DestructiveHint: mcpkit.BoolPtr(false),
+			IdempotentHint:  true,
+			OpenWorldHint:   mcpkit.BoolPtr(false),
+		},
 	}, m.handleFastSearch)
 }
 

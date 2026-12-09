@@ -89,7 +89,13 @@ func (m *Module) registerProjectMap(s *mcp.Server) {
 			"Returns a compact directory tree (skipping .git, node_modules, vendor, build artifacts), file counts by extension, " +
 			"manifest summaries (go.mod, package.json, Cargo.toml, pyproject.toml, pom.xml, *.csproj/*.sln, build.gradle, composer.json, CMakeLists.txt, requirements.txt), " +
 			"entry points, the commands to build/test/run the project, and AI instruction files (AGENTS.md, CLAUDE.md, .cursorrules) to read first.",
-		Annotations: mcpkit.ReadOnlyAnnotations("Project Map"),
+		Annotations: &mcp.ToolAnnotations{
+			Title:           "Project Map",
+			ReadOnlyHint:    true,
+			DestructiveHint: mcpkit.BoolPtr(false),
+			IdempotentHint:  true,
+			OpenWorldHint:   mcpkit.BoolPtr(false),
+		},
 	}, m.handleProjectMap)
 }
 

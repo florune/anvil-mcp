@@ -58,7 +58,13 @@ func (m *Module) registerGitDigest(s *mcp.Server) {
 		Description: "Prefer this over running multiple sequential git status/branch/diff/log shell commands. " +
 			"Returns repository root, current branch, upstream ahead/behind, staged/unstaged/untracked/conflicted files, " +
 			"working-tree and staged diff stats, optional base_ref...HEAD diff stat, and recent commits in a single call.",
-		Annotations: mcpkit.ReadOnlyAnnotations("Git Repository Digest"),
+		Annotations: &mcp.ToolAnnotations{
+			Title:           "Git Repository Digest",
+			ReadOnlyHint:    true,
+			DestructiveHint: mcpkit.BoolPtr(false),
+			IdempotentHint:  true,
+			OpenWorldHint:   mcpkit.BoolPtr(false),
+		},
 	}, m.handleGitDigest)
 }
 
